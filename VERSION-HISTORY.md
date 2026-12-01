@@ -6,10 +6,19 @@
 
 ---
 
+## NGAT 3.1.3 — Auditor view access
+
+In development, November 2026. Run `sql/3.1.3-auditor-view-access.sql` before updating the app. The script defaults to `dev`. Production requires both `@TargetSchema = N'dbo'` and `@AllowDbo = 1`.
+
+- Administrators can grant an auditor view access to any combination of divisions, business units, operating units, and programs under **Admin Menu → Auditors**.
+- An organizational grant matches the corresponding field on the audit. Existing auditors start with empty organizational selections. CUI audits still require CUI approval.
+
+---
+
 ## 🛠️ NGAT 3.1.2 — Internal/External Audit Scheduling and Report Reliability
 
 **Development work:** November 2026  
-**Database migration:** `sql/3.1.2-customer-selection.sql` (defaults to `dev`; `dbo` requires both an explicit target and override bit)  
+**Database migration:** `sql/archive/3.1.2-customer-selection.sql` (defaults to `dev`; `dbo` requires both an explicit target and override bit)
 **Status:** Code prepared on the development branch; run the database script and deploy separately.
 
 ### Schedule Entry and customer management

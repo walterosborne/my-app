@@ -40,6 +40,7 @@ const DROPDOWN_OPTIONS = [
     'Training Requirements'
 ];
 
+const EMPTY_VIEW_ACCESS = { divisionIds: [], businessUnitIds: [], operatingUnitIds: [] };
 const ACTION_OPTIONS = ['New', 'Edit'];
 const DUPLICATE_MYID_MESSAGE = 'This MyID is already assigned to an auditor.';
 const PROP_TYPE_OPTIONS = [
@@ -73,6 +74,7 @@ const AdminMenu = () => {
     const [lastName, setLastName] = React.useState('');
     const [divisionId, setDivisionId] = React.useState('');
     const [cuiApproved, setCuiApproved] = React.useState(false);
+    const [viewAccess, setViewAccess] = React.useState(EMPTY_VIEW_ACCESS);
     const [auditorProgramIds, setAuditorProgramIds] = React.useState([]);
     const [submissionMessage, setSubmissionMessage] = React.useState('');
     const [submissionError, setSubmissionError] = React.useState('');
@@ -221,6 +223,7 @@ const AdminMenu = () => {
             myId: row.myId ?? row.myid,
             divisionId: row.divisionId ?? row.divisionid,
             cuiApproved: Number(row.cuiApproved ?? row.cuiapproved ?? 0) === 1 ? 1 : 0,
+            viewAccess: row.viewAccess ?? EMPTY_VIEW_ACCESS,
             programIds: Array.isArray(row.programIds ?? row.programids) ? (row.programIds ?? row.programids).map(Number) : [],
             active: normalizeActiveValue(row.active)
         };
@@ -278,7 +281,7 @@ const AdminMenu = () => {
 
     const reloadAuditorsAndPrograms = React.useCallback(async () => {
         const [auditorsData, programsData] = await Promise.all([
-            getAuditors(),
+            getAuditors(true),
             getPrograms(true)
         ]);
         const normalizedAuditors = auditorsData.map(normalizeAuditorRow);
@@ -424,6 +427,7 @@ const AdminMenu = () => {
             setDivisionId('');
             setCuiApproved(false);
             setAuditorProgramIds([]);
+            setViewAccess(EMPTY_VIEW_ACCESS);
             setManualEntry(false);
             setSubmissionError('');
             setSubmissionMessage('');
@@ -792,6 +796,7 @@ const AdminMenu = () => {
             setDivisionId(editingAuditor.divisionId ?? '');
             setCuiApproved(Number(editingAuditor.cuiApproved) === 1);
             setMyIdInput(editingAuditor.myId ?? editingAuditor.myid ?? '');
+            setViewAccess(editingAuditor.viewAccess);
             setAuditorProgramIds(editingAuditor.programIds ?? []);
             return;
         }
@@ -1099,6 +1104,7 @@ const AdminMenu = () => {
             myId: myIdInput.trim(),
             divisionId: Number(divisionId),
             cuiApproved: cuiApproved ? 1 : 0,
+            viewAccess,
             programIds: auditorProgramIds.map(Number),
             active: editingAuditor?.active ?? 1
         };
@@ -1135,6 +1141,7 @@ const AdminMenu = () => {
             setLastName('');
             setDivisionId('');
             setAuditorProgramIds([]);
+            setViewAccess(EMPTY_VIEW_ACCESS);
             setManualEntry(false);
             setEditingAuditor(null);
         } catch (error) {
@@ -1158,6 +1165,7 @@ const AdminMenu = () => {
         myIdInput,
         cuiApproved,
         auditorProgramIds,
+        viewAccess,
         reloadAuditorsAndPrograms,
         rosterMatch,
         sectionMessage,
@@ -1176,6 +1184,7 @@ const AdminMenu = () => {
                 myId: myIdInput.trim(),
                 divisionId: Number(divisionId),
                 cuiApproved: cuiApproved ? 1 : 0,
+                viewAccess,
                 programIds: auditorProgramIds.map(Number),
                 active: newActive
             };
@@ -1204,7 +1213,7 @@ const AdminMenu = () => {
         } finally {
             setSubmitting(false);
         }
-    }, [editingAuditor, firstName, lastName, myIdInput, divisionId, cuiApproved, auditorProgramIds, normalizeAuditorRow, reloadAuditorsAndPrograms]);
+    }, [editingAuditor, firstName, lastName, myIdInput, divisionId, cuiApproved, auditorProgramIds, viewAccess, normalizeAuditorRow, reloadAuditorsAndPrograms]);
 
     const handleAuditTypeSubmit = React.useCallback(async () => {
         const errors = {};
@@ -2779,6 +2788,10 @@ const AdminMenu = () => {
                         sortedDivisions={sortedDivisions}
                         programOptions={auditorProgramOptions}
                         selectedProgramIds={auditorProgramIds}
+                        viewAccess={viewAccess}
+                        sortedBusinessUnits={sortedBusinessUnits}
+                        sortedOperatingUnits={sortedOperatingUnits}
+                        onViewAccessChange={(field, ids) => setViewAccess((previous) => ({ ...previous, [field]: ids }))}
                         onFirstNameChange={(event) => {
                             setFirstName(event.target.value);
                             clearFieldError('firstName');
@@ -2811,6 +2824,7 @@ const AdminMenu = () => {
                             setDivisionId('');
                             setCuiApproved(false);
                             setAuditorProgramIds([]);
+                            setViewAccess(EMPTY_VIEW_ACCESS);
                             setManualEntry(false);
                             setSubmissionError('');
                             setSubmissionMessage('');

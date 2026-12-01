@@ -4,9 +4,22 @@ import './VersionHistory.css';
 
 const releases = [
   {
-    version: '3.1.2',
+    version: '3.1.3',
     date: 'November 2026',
     current: true,
+    title: 'Auditor view access',
+    summary: 'Administrators can give auditors view-only access to audits across divisions, business units, and operating units.',
+    sections: [{
+      title: 'Auditor management',
+      items: [
+        'Select any combination of divisions, business units, operating units, and programs in the View-only audit access panel.',
+        'Matching audits appear in Audit Entry and Individual Audit Reports. CUI approval is still required for CUI audits.'
+      ]
+    }]
+  },
+  {
+    version: '3.1.2',
+    date: 'November 2026',
     title: 'Internal and external audits, reports, and navigation',
     summary: 'Schedule Entry now adapts to Internal and External audits, with customer management, more reliable Excel exports, and a corrected My Audits shortcut.',
     sections: [

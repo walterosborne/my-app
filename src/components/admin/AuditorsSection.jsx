@@ -33,6 +33,10 @@ const AuditorsSection = ({
     sortedDivisions,
     programOptions,
     selectedProgramIds,
+    viewAccess,
+    sortedBusinessUnits,
+    sortedOperatingUnits,
+    onViewAccessChange,
     onFirstNameChange,
     onLastNameChange,
     onDivisionChange,
@@ -204,7 +208,7 @@ const AuditorsSection = ({
                                 )}
                             </div>
                         </div>
-                        <div className="admin-grid admin-grid-three-up">
+                        <div className="admin-grid admin-grid-two-up">
                             <div className="admin-grid-item">
                                 <label htmlFor="division-select" className="admin-label">
                                     User Division <span className="admin-required">*</span>
@@ -232,21 +236,6 @@ const AuditorsSection = ({
                             </div>
                             <div className="admin-grid-item">
                                 <label className="admin-label">
-                                    Assigned Programs
-                                </label>
-                                <Select
-                                    isMulti
-                                    closeMenuOnSelect={false}
-                                    isClearable
-                                    options={programOptions}
-                                    styles={adminSelectStyles}
-                                    placeholder="Select Programs"
-                                    value={programOptions.filter((option) => selectedProgramIds.includes(option.value))}
-                                    onChange={onProgramChange}
-                                />
-                            </div>
-                            <div className="admin-grid-item">
-                                <label className="admin-label">
                                     CUI Approved
                                 </label>
                                 <label className="admin-option-label" style={{ marginTop: '0.65rem' }}>
@@ -259,6 +248,39 @@ const AuditorsSection = ({
                                 </label>
                             </div>
                         </div>
+                        <fieldset className="admin-view-access">
+                            <legend className="admin-label">View-only audit access</legend>
+                            <p>Auditors can view an audit if it matches any selection below.</p>
+                            <div className="admin-grid admin-grid-two-up">
+                                {[
+                                    ['divisionIds', 'Divisions', sortedDivisions.map((d) => ({ value: d.divisionId, label: d.divisionName }))],
+                                    ['businessUnitIds', 'Business Units', sortedBusinessUnits.map((bu) => ({ value: bu.businessUnitId, label: bu.businessUnitName }))],
+                                    ['operatingUnitIds', 'Operating Units', sortedOperatingUnits.map((ou) => ({ value: ou.operatingUnitId, label: ou.operatingUnitName }))],
+                                    ['programIds', 'Programs', programOptions]
+                                ].map(([field, label, options]) => {
+                                    const selectedIds = field === 'programIds' ? selectedProgramIds : viewAccess[field];
+                                    return (
+                                        <div key={field} className="admin-grid-item">
+                                            <label htmlFor={`view-${field}`} className="admin-label">{label}</label>
+                                            <Select
+                                                inputId={`view-${field}`}
+                                                isMulti
+                                                isClearable
+                                                closeMenuOnSelect={false}
+                                                options={options}
+                                                styles={adminSelectStyles}
+                                                placeholder={`Select ${label}`}
+                                                value={options.filter((option) => selectedIds.includes(Number(option.value)))}
+                                                onChange={(selected) => {
+                                                    if (field === 'programIds') onProgramChange(selected);
+                                                    else onViewAccessChange(field, (selected || []).map((option) => Number(option.value)));
+                                                }}
+                                            />
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </fieldset>
                     </>
                 )}
                 <div className="admin-button-row">

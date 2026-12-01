@@ -1,3 +1,4 @@
+import { canAccessAudit, canEditAudit, canManageAudit, canViewAuditByProgram, parseNumberArray, readOrgViewAccess } from './auditAccess.js';
 import express from 'express';
 import sql from 'mssql';
 import cors from 'cors';
@@ -1056,6 +1057,7 @@ const getCurrentUserInfo = async (req, { auditSchema } = {}) => {
         `SELECT TOP 1
             a.auditorid,
             a.divisionid,
+            a.active, a.viewDivisionIds, a.viewBusinessUnitIds, a.viewOperatingUnitIds,
             COALESCE(a.admin, 0) AS admin,
             COALESCE(a.cuiapproved, 0) AS cuiapproved,
             ISNULL((
@@ -1094,6 +1096,8 @@ const getCurrentUserInfo = async (req, { auditSchema } = {}) => {
         ...rosterRow,
         auditorid: auditorRow.auditorid ?? null,
         divisionid: auditorRow.divisionid ?? null,
+        active: auditorRow.active,
+        viewAccess: readOrgViewAccess(auditorRow),
         admin: auditorRow.admin ?? 0,
         cuiapproved: auditorRow.cuiapproved ?? 0,
         programids: auditorRow.programids ?? '[]'
@@ -1670,12 +1674,12 @@ const parseAuditRow = (row) => {
         expectedStartDate: row.expectedstartdate,
         expectedCompletionDate: row.expectedcompletiondate,
         startDate: row.startdate,
-        divisionId: normalizeNumberArray(row.divisionid),
-        programIds: normalizeNumberArray(row.programids),
+        divisionId: parseNumberArray(row.divisionid),
+        programIds: parseNumberArray(row.programids),
         sectorId: row.sectorid,
         siteIds: normalizeNumberArray(row.siteids),
-        businessUnitIds: normalizeNumberArray(row.businessunitids),
-        operatingUnitIds: normalizeNumberArray(row.operatingunitids),
+        businessUnitIds: parseNumberArray(row.businessunitids),
+        operatingUnitIds: parseNumberArray(row.operatingunitids),
         leadAuditorId: row.leadauditorid,
         additionalAuditorIds: normalizeNumberArray(row.additionalauditorids),
         locked: normalizeLockedValue(row.locked),
@@ -1784,69 +1788,8 @@ const resolveApproverIdentifiersToMyIds = async (queryable, identifiers) => {
     return resolvedIdentifiers;
 };
 
-const canAdminEditAudit = ({ audit, userInfo }) => {
-    if (!userInfo?.admin || !userInfo?.divisionid) return false;
-    const auditDivisionIds = Array.isArray(audit?.divisionId)
-        ? audit.divisionId.map(Number)
-        : audit?.divisionId != null
-            ? [Number(audit.divisionId)]
-            : [];
-    return auditDivisionIds.includes(Number(userInfo.divisionid));
-};
-
-const canManageAudit = ({ audit, userInfo }) => {
-    if (canAdminEditAudit({ audit, userInfo })) {
-        return true;
-    }
-    if (!userInfo?.auditorid) return false;
-    const auditorId = Number(userInfo.auditorid);
-    const additionalAuditorIds = Array.isArray(audit.additionalAuditorIds)
-        ? audit.additionalAuditorIds.map(Number)
-        : [];
-    return Number(audit.leadAuditorId) === auditorId || additionalAuditorIds.includes(auditorId);
-};
-
-const canEditAudit = ({ audit, userInfo }) => (
-    Number(audit?.stage) !== -2
-    && Number(audit?.stage) !== -3
-    && canManageAudit({ audit, userInfo })
-);
-
-const canViewAuditByProgram = ({ audit, userInfo }) => {
-    if (!userInfo?.auditorid) return false;
-    const userProgramIds = normalizeNumberArray(userInfo.programids ?? userInfo.programIds);
-    const auditProgramIds = Array.isArray(audit.programIds)
-        ? audit.programIds.map(Number)
-        : [];
-    return userProgramIds.length > 0 && auditProgramIds.some((programId) => userProgramIds.includes(programId));
-};
-
 const hasCuiAccess = ({ audit, userInfo }) => {
     return Number(audit?.cui) !== 1 || Number(userInfo?.cuiapproved) === 1;
-};
-
-const canAccessAudit = ({ audit, userInfo, report = false, approverScheduleIds = new Set() }) => {
-    if (!userInfo || Number(audit?.stage) === -3) return false;
-
-    const myId = userInfo.myid;
-    const isAuditor = canManageAudit({ audit, userInfo });
-    const isProgramAuditor = canViewAuditByProgram({ audit, userInfo });
-
-    const isAdmin = canAdminEditAudit({ audit, userInfo });
-
-    if (!report) {
-        return isAuditor || isAdmin || isProgramAuditor;
-    }
-
-    const isInterviewee = Boolean(
-        myId && audit.approvedAt && (audit.intervieweeIds || []).includes(myId)
-    );
-
-    const isApprover = Boolean(
-        myId && approverScheduleIds.has(audit.scheduleId) && (audit.locked || audit.approvedAt)
-    );
-
-    return isAuditor || isAdmin || isProgramAuditor || isInterviewee || isApprover;
 };
 
 const getAuditForAccessCheck = async (client, scheduleId) => {
@@ -4882,6 +4825,7 @@ app.get('/api/auditors', async (req, res) => {
             myId: row.myid,
             divisionId: row.divisionid,
             programIds: normalizeNumberArray(row.programids),
+            viewAccess: readOrgViewAccess(row),
             cuiApproved: Number(row.cuiapproved) === 1 ? 1 : 0,
             active: row.active
         }));
@@ -4892,7 +4836,50 @@ app.get('/api/auditors', async (req, res) => {
     }
 });
 
-app.post('/api/auditors', async (req, res) => {
+// Only administrators can create auditors or change their access.
+const requireAuditorAdmin = async (req, res, next) => {
+    try {
+        const user = await getCurrentUserInfo(req);
+        if (Number(user?.admin) !== 1) {
+            return res.status(403).json({ success: false, error: 'Admin access is required.' });
+        }
+        next();
+    } catch (error) {
+        next(error);
+    }
+};
+
+const orgViewLookups = [
+    ['divisionIds', 'divisions_r', 'divisionId'],
+    ['businessUnitIds', 'business_units_r', 'businessUnitId'],
+    ['operatingUnitIds', 'operating_units_r', 'operatingUnitId']
+];
+
+// An omitted viewAccess preserves grants for clients using the previous API.
+// Sending three empty lists explicitly revokes all organizational access.
+const prepareOrgViewAccess = async (client, viewAccess) => {
+    if (viewAccess === undefined) return [null, null, null];
+    const values = [];
+    for (const [field, table, column] of orgViewLookups) {
+        const ids = viewAccess?.[field];
+        if (!Array.isArray(ids) || !ids.every((id) => Number.isSafeInteger(id) && id > 0 && id <= 2147483647)) {
+            throw new RangeError(`Invalid view access selection for ${field}.`);
+        }
+        const json = JSON.stringify([...new Set(ids)]);
+        if (ids.length) {
+            const missing = await client.query(
+                `SELECT TOP 1 j.value FROM OPENJSON($1) j
+                 WHERE NOT EXISTS (SELECT 1 FROM ${table} t WHERE t.${column} = CAST(j.value AS INT))`,
+                [json]
+            );
+            if (missing.rows.length) throw new RangeError(`Unknown view access selection for ${field}.`);
+        }
+        values.push(json);
+    }
+    return values;
+};
+
+app.post('/api/auditors', requireAuditorAdmin, async (req, res) => {
     const { auditorName, firstName, lastName, myId, divisionId, programIds = [], cuiApproved = 0, active = 1 } = req.body;
     const parsed = parseAuditorName(auditorName);
     const resolvedFirstName = (firstName ?? parsed.firstName ?? '').trim();
@@ -4904,14 +4891,20 @@ app.post('/api/auditors', async (req, res) => {
     const client = await pool.connect();
     try {
         await client.query('BEGIN');
+        const viewValues = await prepareOrgViewAccess(client, req.body.viewAccess);
         const existing = await client.query('SELECT auditorId FROM auditors_r WHERE LOWER(TRIM(myId)) = LOWER(TRIM($1))', [myId]);
         if (existing.rowCount > 0) {
             await rollbackTransaction(client);
             return res.status(409).json({ success: false, error: 'An auditor with that MyID already exists.' });
         }
         const insert = await client.query(
-            'INSERT INTO auditors_r (fname, lname, myId, divisionId, cuiapproved, active) VALUES ($1, $2, $3, $4, $5, $6) RETURNING auditorId, fname, lname, myId, divisionId, cuiapproved, active',
-            [resolvedFirstName, resolvedLastName, myId, divisionId, Number(cuiApproved) === 1 ? 1 : 0, active]
+            `INSERT INTO auditors_r (
+                fname, lname, myId, divisionId, cuiapproved, active,
+                viewDivisionIds, viewBusinessUnitIds, viewOperatingUnitIds
+             ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+             RETURNING auditorId, fname, lname, myId, divisionId, cuiapproved, active,
+                       viewDivisionIds, viewBusinessUnitIds, viewOperatingUnitIds`,
+            [resolvedFirstName, resolvedLastName, myId, divisionId, Number(cuiApproved) === 1 ? 1 : 0, active, ...viewValues]
         );
         const saved = insert.rows[0];
         for (const programId of normalizedProgramIds) {
@@ -4929,11 +4922,13 @@ app.post('/api/auditors', async (req, res) => {
             myId: saved.myid,
             divisionId: saved.divisionid,
             programIds: normalizedProgramIds,
+            viewAccess: readOrgViewAccess(saved),
             cuiApproved: Number(saved.cuiapproved) === 1 ? 1 : 0,
             active: saved.active
         });
     } catch (error) {
         await rollbackTransaction(client);
+        if (error instanceof RangeError) return res.status(400).json({ success: false, error: error.message });
         console.error('Error creating auditor:', error);
         res.status(500).json({ success: false, error: error.message });
     } finally {
@@ -4941,7 +4936,7 @@ app.post('/api/auditors', async (req, res) => {
     }
 });
 
-app.put('/api/auditors/:auditorId', async (req, res) => {
+app.put('/api/auditors/:auditorId', requireAuditorAdmin, async (req, res) => {
     const { auditorId } = req.params;
     const { auditorName, firstName, lastName, myId, divisionId, programIds = [], cuiApproved = 0, active = 1 } = req.body;
     const parsed = parseAuditorName(auditorName);
@@ -4954,6 +4949,7 @@ app.put('/api/auditors/:auditorId', async (req, res) => {
     const client = await pool.connect();
     try {
         await client.query('BEGIN');
+        const viewValues = await prepareOrgViewAccess(client, req.body.viewAccess);
         const conflict = await client.query(
             'SELECT auditorId FROM auditors_r WHERE LOWER(TRIM(myId)) = LOWER(TRIM($1)) AND auditorId <> $2',
             [myId, auditorId]
@@ -4963,8 +4959,14 @@ app.put('/api/auditors/:auditorId', async (req, res) => {
             return res.status(409).json({ success: false, error: 'An auditor with that MyID already exists.' });
         }
         const update = await client.query(
-            'UPDATE auditors_r SET fname = $1, lname = $2, myId = $3, divisionId = $4, cuiapproved = $5, active = $6 WHERE auditorId = $7 RETURNING auditorId, fname, lname, myId, divisionId, cuiapproved, active',
-            [resolvedFirstName, resolvedLastName, myId, divisionId, Number(cuiApproved) === 1 ? 1 : 0, active, auditorId]
+            `UPDATE auditors_r SET fname = $1, lname = $2, myId = $3, divisionId = $4,
+                 cuiapproved = $5, active = $6, viewDivisionIds = COALESCE($8, viewDivisionIds),
+                 viewBusinessUnitIds = COALESCE($9, viewBusinessUnitIds),
+                 viewOperatingUnitIds = COALESCE($10, viewOperatingUnitIds)
+             WHERE auditorId = $7
+             RETURNING auditorId, fname, lname, myId, divisionId, cuiapproved, active,
+                       viewDivisionIds, viewBusinessUnitIds, viewOperatingUnitIds`,
+            [resolvedFirstName, resolvedLastName, myId, divisionId, Number(cuiApproved) === 1 ? 1 : 0, active, auditorId, ...viewValues]
         );
         if (update.rowCount === 0) {
             await rollbackTransaction(client);
@@ -4987,11 +4989,13 @@ app.put('/api/auditors/:auditorId', async (req, res) => {
             myId: saved.myid,
             divisionId: saved.divisionid,
             programIds: normalizedProgramIds,
+            viewAccess: readOrgViewAccess(saved),
             cuiApproved: Number(saved.cuiapproved) === 1 ? 1 : 0,
             active: saved.active
         });
     } catch (error) {
         await rollbackTransaction(client);
+        if (error instanceof RangeError) return res.status(400).json({ success: false, error: error.message });
         console.error('Error updating auditor:', error);
         res.status(500).json({ success: false, error: error.message });
     } finally {
@@ -6254,7 +6258,7 @@ app.post('/api/approvals/:scheduleId/remind', async (req, res) => {
             return res.status(404).json({ success: false, error: 'Audit not found' });
         }
 
-        if (!canAccessAudit({ audit, userInfo, report: false })) {
+        if (!canManageAudit({ audit, userInfo }) && !canViewAuditByProgram({ audit, userInfo })) {
             return res.status(403).json({ success: false, error: 'Not authorized to send approval reminders for this audit' });
         }
         if (!hasCuiAccess({ audit, userInfo })) {

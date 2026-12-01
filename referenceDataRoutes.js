@@ -1,3 +1,5 @@
+import { readOrgViewAccess } from './auditAccess.js';
+
 const parseNumberArray = (value) => {
     if (Array.isArray(value)) {
         return value.map(Number).filter(Number.isFinite);
@@ -84,6 +86,7 @@ const mapAuditor = (row) => ({
     myId: row.myid,
     divisionId: row.divisionid,
     programIds: parseNumberArray(row.programids),
+    viewAccess: readOrgViewAccess(row),
     cuiApproved: Number(row.cuiapproved) === 1 ? 1 : 0,
     active: row.active
 });

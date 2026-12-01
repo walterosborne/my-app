@@ -2121,6 +2121,7 @@ const Audit = () => {
         );
     };
 
+    const isViewOnly = auditData?.canEdit === false;
     const canChangeLifecycle = Boolean(auditData?.canManage && !isLocked && !isApproved);
     const hasWorkflowActions = Boolean(
         (!isLocked && stageValue >= 1 && stageValue <= 4)
@@ -2183,13 +2184,13 @@ const Audit = () => {
                                             className="action-btn"
                                             onClick={() => navigate(`/entry?type=schedule&audit=${auditData.scheduleId}`)}
                                         >
-                                            Edit Schedule
+                                            {isViewOnly ? 'View Schedule' : 'Edit Schedule'}
                                         </button>
                                         <button
                                             className="action-btn"
                                             onClick={() => navigate(`/entry?type=planning&audit=${auditData.scheduleId}`)}
                                         >
-                                            Edit Planning
+                                            {isViewOnly ? 'View Planning' : 'Edit Planning'}
                                         </button>
                                     </>
                                 )}
@@ -2198,7 +2199,7 @@ const Audit = () => {
                                         className="action-btn"
                                         onClick={() => navigate(`/entry?type=results&audit=${auditData.scheduleId}`)}
                                     >
-                                        Conduct Audit
+                                        {isViewOnly ? 'View Audit Results' : 'Conduct Audit'}
                                     </button>
                                 )}
                                 {!isLocked && stageValue >= 3 && stageValue <= 4 && (
@@ -2206,7 +2207,7 @@ const Audit = () => {
                                         className="action-btn"
                                         onClick={() => navigate(`/entry?type=nonconformities&audit=${auditData.scheduleId}`)}
                                     >
-                                        Enter Nonconformities
+                                        {isViewOnly ? 'View Nonconformities' : 'Enter Nonconformities'}
                                     </button>
                                 )}
                                 {isLocked && canApprove && (

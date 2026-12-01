@@ -113,15 +113,15 @@ async function fetchData(endpoint, skipCache = false) {
     }
 }
 
-const getReferenceList = async (key, endpoint) => {
+const getReferenceList = async (key, endpoint, skipCache = false) => {
     const bundleEndpoint = getReferenceDataEndpoint();
     if (bundleEndpoint) {
-        const bundle = await fetchData(bundleEndpoint);
+        const bundle = await fetchData(bundleEndpoint, skipCache);
         if (bundle && !Array.isArray(bundle) && Array.isArray(bundle[key])) {
             return bundle[key];
         }
     }
-    return await fetchData(endpoint);
+    return await fetchData(endpoint, skipCache);
 };
 
 // Export async functions for each data type
@@ -190,8 +190,8 @@ export async function getHeaderDiagnostics(skipCache = false) {
     }
 }
 
-export async function getPrograms() {
-    return await getReferenceList('programs', 'programs');
+export async function getPrograms(skipCache = false) {
+    return await getReferenceList('programs', 'programs', skipCache);
 }
 
 export async function getDivisions() {
@@ -279,8 +279,8 @@ export async function getOperatingUnits() {
     return await getReferenceList('operatingUnits', 'operating-units');
 }
 
-export async function getAuditors() {
-    return await getReferenceList('auditors', 'auditors');
+export async function getAuditors(skipCache = false) {
+    return await getReferenceList('auditors', 'auditors', skipCache);
 }
 
 export async function getAuditTypes() {

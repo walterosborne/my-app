@@ -1,38 +1,11 @@
+import { canAccessAudit, canEditAudit, canManageAudit, parseNumberArray, parseStringArray } from './auditAccess.js';
+
 const mapHomeLookaheadRow = (row) => ({
     scheduleId: row.scheduleid,
     title: row.title || 'Untitled Audit',
     expectedStartDate: row.expectedstartdate,
     auditorName: row.auditorname || 'TBD'
 });
-
-const parseMaybeArray = (value) => {
-    if (Array.isArray(value)) return value;
-    if (value === null || value === undefined || value === '') return [];
-    if (typeof value !== 'string') return [value];
-
-    const trimmed = value.trim();
-    if (!trimmed) return [];
-    try {
-        const parsed = JSON.parse(trimmed);
-        if (Array.isArray(parsed)) return parsed;
-    } catch {
-        // Some legacy rows use comma-delimited values rather than JSON.
-    }
-
-    return trimmed
-        .replace(/^\[|\]$/g, '')
-        .split(',')
-        .map((item) => String(item).trim().replace(/^['"]|['"]$/g, ''))
-        .filter(Boolean);
-};
-
-const parseNumberArray = (value) => parseMaybeArray(value)
-    .map((item) => Number(item))
-    .filter(Number.isFinite);
-
-const parseStringArray = (value) => parseMaybeArray(value)
-    .map((item) => String(item ?? '').trim())
-    .filter(Boolean);
 
 const mapMetricsAuditRow = (row) => ({
     scheduleId: row.scheduleid,
@@ -117,6 +90,8 @@ const mapReportAuditRow = (row) => ({
     title: row.title,
     stage: row.stage,
     divisionId: parseNumberArray(row.divisionid),
+    businessUnitIds: parseNumberArray(row.businessunitids),
+    operatingUnitIds: parseNumberArray(row.operatingunitids),
     programIds: parseNumberArray(row.programids),
     leadAuditorId: row.leadauditorid,
     additionalAuditorIds: parseNumberArray(row.additionalauditorids),
@@ -128,60 +103,15 @@ const mapReportAuditRow = (row) => ({
     expectedCompletionDate: row.expectedcompletiondate
 });
 
-const canAdminEditAudit = ({ audit, userInfo }) => {
-    if (!userInfo?.admin || !userInfo?.divisionid) return false;
-    const auditDivisionIds = parseNumberArray(audit?.divisionId);
-    return auditDivisionIds.includes(Number(userInfo.divisionid));
-};
-
-const canManageAudit = ({ audit, userInfo }) => {
-    if (canAdminEditAudit({ audit, userInfo })) return true;
-    if (!userInfo?.auditorid) return false;
-    const auditorId = Number(userInfo.auditorid);
-    return Number(audit?.leadAuditorId) === auditorId
-        || parseNumberArray(audit?.additionalAuditorIds).includes(auditorId);
-};
-
-const canEditAudit = ({ audit, userInfo }) => (
-    Number(audit?.stage) !== -2
-    && Number(audit?.stage) !== -3
-    && canManageAudit({ audit, userInfo })
-);
-
-const canViewAuditByProgram = ({ audit, userInfo }) => {
-    if (!userInfo?.auditorid) return false;
-    const userProgramIds = parseNumberArray(userInfo.programids ?? userInfo.programIds);
-    const auditProgramIds = parseNumberArray(audit?.programIds);
-    return userProgramIds.length > 0
-        && auditProgramIds.some((programId) => userProgramIds.includes(programId));
-};
-
-const canAccessAudit = ({ audit, userInfo, report = false, approverScheduleIds = new Set() }) => {
-    if (!userInfo || Number(audit?.stage) === -3) return false;
-
-    const myId = userInfo.myid;
-    const isAuditor = canManageAudit({ audit, userInfo });
-    const isProgramAuditor = canViewAuditByProgram({ audit, userInfo });
-    const isAdmin = canAdminEditAudit({ audit, userInfo });
-
-    if (!report) return isAuditor || isAdmin || isProgramAuditor;
-
-    const isInterviewee = Boolean(
-        myId && audit?.approvedAt && parseStringArray(audit?.intervieweeIds).includes(String(myId))
-    );
-    const isApprover = Boolean(
-        myId && approverScheduleIds.has(Number(audit?.scheduleId)) && (audit?.locked || audit?.approvedAt)
-    );
-
-    return isAuditor || isAdmin || isProgramAuditor || isInterviewee || isApprover;
-};
-
 const ENTRY_COMMON_FIELDS = [
     'scheduleid',
     'title',
     'stage',
     'divisionid',
     'programids',
+    'businessunitids',
+    'operatingunitids',
+    'cui',
     'leadauditorid',
     'additionalauditorids',
     'CAST(locked AS INT) AS locked'
@@ -190,8 +120,7 @@ const ENTRY_COMMON_FIELDS = [
 const ENTRY_FIELDS_BY_TYPE = {
     schedule: [
         'audittypeid', 'intextid', 'customerid', 'functionid', 'standardids',
-        'expectedstartdate', 'expectedcompletiondate', 'sectorid', 'siteids',
-        'businessunitids', 'operatingunitids', 'comment'
+        'expectedstartdate', 'expectedcompletiondate', 'sectorid', 'siteids', 'comment'
     ],
     planning: [
         'scope', 'safety', 'clearance', 'safetyequipmentids',
@@ -200,9 +129,9 @@ const ENTRY_FIELDS_BY_TYPE = {
     results: [
         'standardids', 'expectedstartdate', 'startdate', 'intervieweeids',
         'overview', 'evaluator', 'relateditems', 'programmanager', 'maleadmanager',
-        'cui', 'delaycause', 'auditorstime',
+        'delaycause', 'auditorstime',
         // Conduct Audit PrOP dropdowns match against these audit hierarchy IDs.
-        'sectorid', 'siteids', 'businessunitids', 'operatingunitids'
+        'sectorid', 'siteids'
     ],
     nonconformities: []
 };
@@ -305,6 +234,8 @@ export const registerNgatReadRoutes = ({ app, pool, getCurrentUserInfo }) => {
                     stage,
                     divisionid,
                     programids,
+                    businessunitids,
+                    operatingunitids,
                     leadauditorid,
                     additionalauditorids,
                     intervieweeids,
