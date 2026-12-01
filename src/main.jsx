@@ -166,7 +166,7 @@ const getPageTitle = (location) => {
     case '/request-auditor-access':
       return 'Request Auditor Access';
     case '/submit-improvement':
-      return 'Submit Improvement';
+      return 'View/Submit Improvements';
     case '/audit-statuses':
       return 'My Audit To-Do List';
     case '/admin':

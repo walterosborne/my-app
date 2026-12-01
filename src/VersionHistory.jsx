@@ -7,13 +7,19 @@ const releases = [
     version: '3.1.3',
     date: 'November 2026',
     current: true,
-    title: 'Auditor view access',
-    summary: 'Administrators can give auditors view-only access to audits across divisions, business units, and operating units.',
+    title: 'Auditor view access and improvement tracking',
+    summary: 'Administrators can grant view-only audit access by organization. Users can submit improvements and follow their status.',
     sections: [{
       title: 'Auditor management',
       items: [
         'Select any combination of divisions, business units, operating units, and programs in the View-only audit access panel.',
         'Matching audits appear in Audit Entry and Individual Audit Reports. CUI approval is still required for CUI audits.'
+      ]
+    }, {
+      title: 'Improvement requests',
+      items: [
+        'View submitted improvements alongside the submission form and filter by request type or requestor.',
+        'Open a request from its notification email. Administrators can update its status on the same page.'
       ]
     }]
   },

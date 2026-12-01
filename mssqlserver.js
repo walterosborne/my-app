@@ -1,3 +1,4 @@
+import { registerImprovementRoutes } from './improvementRoutes.js';
 import { canAccessAudit, canEditAudit, canManageAudit, canViewAuditByProgram, parseNumberArray, readOrgViewAccess } from './auditAccess.js';
 import express from 'express';
 import sql from 'mssql';
@@ -1439,6 +1440,7 @@ const buildImprovementSubmissionEmail = ({
     requestName,
     requestMyId,
     requestEmail,
+    improvementLink,
     improvementType,
     reason
 }) => {
@@ -1449,7 +1451,12 @@ const buildImprovementSubmissionEmail = ({
     const safeReason = escapeHtml(reason || 'No details provided.');
     const subject = `NGAT improvement submission - ${improvementType || 'Unspecified'} - ${requestName || 'User'} (${requestMyId || 'Unknown'})`;
 
-    const buttons = [];
+    const buttons = [{
+        href: escapeHtml(improvementLink),
+        label: 'View improvement request',
+        backgroundColor: '#003366',
+        textColor: '#ffffff'
+    }];
     if (requestEmail) {
         const mailtoSubject = `Re: NGAT improvement submission (${requestMyId || 'Unknown'})`;
         const mailtoLink = `mailto:${encodeURIComponent(requestEmail)}?subject=${encodeURIComponent(mailtoSubject)}`;
@@ -2705,54 +2712,18 @@ app.post('/api/request-auditor-access', async (req, res) => {
     }
 });
 
-app.post('/api/submit-improvement', async (req, res) => {
-    const client = await pool.connect();
-    try {
-        const userInfo = await getCurrentUserInfo(req);
-        if (!userInfo?.myid) {
-            return res.status(400).json({ success: false, error: 'User not found.' });
-        }
-
-        const { improvementType, reason } = req.body;
-        if (!improvementType || !String(improvementType).trim() || !reason || !String(reason).trim()) {
-            return res.status(400).json({ success: false, error: 'Improvement type and reasoning are required.' });
-        }
-
-        const rosterResult = await rosterPool.query(
-            'SELECT rostername, email, myid FROM roster_r WHERE myid = $1',
-            [userInfo.myid]
-        );
-        const requester = rosterResult.rows[0] || {};
-        const requesterName = requester.rostername || userInfo.rostername || userInfo.name;
-        const requesterMyId = requester.myid || userInfo.myid;
-        const requesterEmail = requester.email || userInfo.email || '';
-
+registerImprovementRoutes({
+    app, pool, getCurrentUserInfo,
+    notifyRequest: (req, user, request) => {
         const { subject, body } = buildImprovementSubmissionEmail({
-            requestName: requesterName,
-            requestMyId: requesterMyId,
-            requestEmail: requesterEmail,
-            improvementType: String(improvementType).trim(),
-            reason: String(reason).trim()
+            requestName: user.rostername,
+            requestMyId: user.myid,
+            requestEmail: user.email,
+            improvementType: request.improvementType,
+            reason: request.reason,
+            improvementLink: buildAppRouteUrl(req, `/submit-improvement?request=${request.improvementId}`)
         });
-
-        const emailResult = await queueEmail(client, {
-            toAddress: 'walter.osborne@ngc.com',
-            ccAddress: requesterEmail || null,
-            subject,
-            body
-        });
-
-        res.json({
-            success: true,
-            emailWarning: emailResult?.success === false
-                ? 'Request submitted, but the notification email failed. Contact Walter directly.'
-                : null
-        });
-    } catch (error) {
-        console.error('Error submitting improvement request:', error);
-        res.status(500).json({ success: false, error: error.message });
-    } finally {
-        client.release();
+        return queueEmail(pool, { toAddress: 'walter.osborne@ngc.com', ccAddress: user.email || null, subject, body });
     }
 });
 

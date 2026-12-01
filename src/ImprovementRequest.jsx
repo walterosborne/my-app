@@ -1,134 +1,186 @@
-import { errorToast } from './errorToast.js';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { toast } from 'react-toastify';
-import 'react-toastify/dist/ReactToastify.css';
+import { errorToast } from './errorToast.js';
+import { API_BASE } from './assets/data/apiData';
+import { improvementStatuses, improvementTypes } from '../improvementOptions.js';
 import './Entry.css';
 import './App.css';
-import './RequestAuditorAccess.css';
 import './ImprovementRequest.css';
-import { API_BASE, getCurrentUser } from './assets/data/apiData';
 
-const IMPROVEMENT_TYPE_OPTIONS = [
-    { value: 'Enhancement', label: 'Enhancement' },
-    { value: 'Bug Report', label: 'Bug Report' },
-    { value: 'Feature Request', label: 'Feature Request' },
-    { value: 'Other', label: 'Other' }
-];
+const formatTime = (value) => new Date(value).toLocaleString(undefined, {
+    dateStyle: 'medium', timeStyle: 'short'
+});
+const requestorLabel = (row) => row.requestorName ? `${row.requestorName} (${row.requestorMyId})` : row.requestorMyId;
 
-const ImprovementRequest = () => {
-    const [loading, setLoading] = useState(true);
+export default function ImprovementRequest() {
+    const [searchParams] = useSearchParams();
+    const linkedId = Number(searchParams.get('request'));
+    const linkedRow = useRef(null);
+    const submissionKey = useRef(null);
     const [improvementType, setImprovementType] = useState('');
     const [reason, setReason] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
-    const [requestSubmitted, setRequestSubmitted] = useState(false);
+    const [requests, setRequests] = useState([]);
+    const [canUpdateStatus, setCanUpdateStatus] = useState(false);
+    const [updatingId, setUpdatingId] = useState(null);
+    const [typeFilter, setTypeFilter] = useState('');
+    const [requestorFilter, setRequestorFilter] = useState('');
+    const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState('');
+    const [reload, setReload] = useState(0);
 
     useEffect(() => {
-        async function loadUser() {
+        const controller = new AbortController();
+        async function loadRequests() {
+            setLoading(true);
+            setLoadError('');
             try {
-                await getCurrentUser();
+                const response = await fetch(`${API_BASE}/improvements`, { signal: controller.signal, cache: 'no-store' });
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.error || 'Unable to load improvements.');
+                if (!controller.signal.aborted) {
+                    setRequests(data.requests);
+                    setCanUpdateStatus(data.canUpdateStatus);
+                }
             } catch (error) {
-                console.error('Error loading improvement request data:', error);
+                if (!controller.signal.aborted) setLoadError(error.message);
             } finally {
-                setLoading(false);
+                if (!controller.signal.aborted) setLoading(false);
             }
         }
+        loadRequests();
+        return () => controller.abort();
+    }, [reload]);
 
-        loadUser();
-    }, []);
+    useEffect(() => {
+        if (!loading && linkedId) linkedRow.current?.scrollIntoView({ block: 'center' });
+    }, [linkedId, loading]);
 
-    const handleSubmit = async (event) => {
+    async function handleSubmit(event) {
         event.preventDefault();
-        if (isSubmitting || requestSubmitted) return;
-        if (!improvementType || !reason.trim()) {
-            event.currentTarget.reportValidity();
-            return;
-        }
-
+        if (isSubmitting || !improvementType || !reason.trim()) return;
         setIsSubmitting(true);
         try {
+            submissionKey.current ??= globalThis.crypto?.randomUUID?.();
             const response = await fetch(`${API_BASE}/submit-improvement`, {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({
-                    improvementType,
-                    reason: reason.trim()
-                })
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ improvementType, reason: reason.trim(), submissionKey: submissionKey.current })
             });
-            const result = await response.json();
-            if (!response.ok) {
-                throw new Error(result?.error || 'Submission failed.');
-            }
-            toast.success('Submitted!');
-            if (result?.emailWarning) {
-                errorToast(result.emailWarning);
-            }
-            setRequestSubmitted(true);
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error || 'Submission failed.');
+            setRequests((previous) => [data.request, ...previous.filter((row) => row.improvementId !== data.request.improvementId)]);
+            setImprovementType('');
+            setReason('');
+            submissionKey.current = null;
+            toast.success(`Request #${data.request.improvementId} submitted.`);
+            if (data.emailWarning) errorToast(data.emailWarning);
+            if (loadError) setReload((value) => value + 1);
         } catch (error) {
-            console.error('Error submitting improvement request:', error);
             errorToast(error.message || 'Submission failed.');
         } finally {
             setIsSubmitting(false);
         }
-    };
+    }
+
+    async function updateStatus(request, status) {
+        setUpdatingId(request.improvementId);
+        try {
+            const response = await fetch(`${API_BASE}/improvements/${request.improvementId}/status`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ status, previousStatus: request.status })
+            });
+            const data = await response.json();
+            if (data.request) {
+                setRequests((previous) => previous.map((row) => row.improvementId === request.improvementId ? data.request : row));
+            }
+            if (!response.ok) throw new Error(data.error || 'Status update failed.');
+            toast.success('Status updated.');
+        } catch (error) {
+            errorToast(error.message || 'Status update failed.');
+        } finally {
+            setUpdatingId(null);
+        }
+    }
+
+    const requestors = new Map();
+    for (const row of requests) {
+        if (!requestors.has(row.requestorMyId)) requestors.set(row.requestorMyId, requestorLabel(row));
+    }
+    const visibleRequests = requests.filter((row) =>
+        (!typeFilter || typeFilter === row.improvementType) && (!requestorFilter || requestorFilter === row.requestorMyId)
+    );
 
     return (
-        <div className="entry-page">
-            <div className="entry-container">
-                <div style={{ width: '100%', textAlign: 'left' }}>
-                    <h1>Improvement Submission</h1>
-                </div>
-                {loading ? (
-                    <div className="entry-message">
-                        <p>Loading...</p>
-                    </div>
-                ) : (
-                    <form className="section request-access-section" onSubmit={handleSubmit}>
-                        <div className="sectionrow">
-                            <div className="fieldboxwhole">
-                                <label>Type of improvement<label style={{ color: 'red' }}>*</label></label>
-                                <div className="improvement-request-radio-group" role="radiogroup" aria-label="Type of improvement">
-                                    {IMPROVEMENT_TYPE_OPTIONS.map((option) => (
-                                        <label key={option.value} className="improvement-request-radio-option">
-                                            <input
-                                                type="radio"
-                                                name="improvementType"
-                                                value={option.value}
-                                                checked={improvementType === option.value}
-                                                onChange={(event) => setImprovementType(event.target.value)}
-                                                disabled={isSubmitting || requestSubmitted}
-                                                required
-                                            />
-                                            <span>{option.label}</span>
-                                        </label>
-                                    ))}
-                                </div>
-                            </div>
-                        </div>
-                        <div className="sectionrow">
-                            <div className="fieldboxwhole">
-                                <label>Describe the improvement and why it should be made.<label style={{ color: 'red' }}>*</label></label>
-                                <textarea
-                                    className="textfield request-access-textarea"
-                                    rows={5}
-                                    value={reason}
-                                    onChange={(event) => setReason(event.target.value)}
-                                    required
-                                    disabled={isSubmitting || requestSubmitted}
-                                />
-                            </div>
-                        </div>
-                        <div className="request-access-actions">
-                            <button className="button request-access-submit" type="submit" disabled={isSubmitting || requestSubmitted}>
-                                {requestSubmitted ? 'Request Submitted' : isSubmitting ? 'Submitting Request...' : 'Submit Improvement'}
-                            </button>
-                        </div>
+        <div className="entry-page improvements-page">
+            <main className="entry-container">
+                <h1>View/Submit Improvements</h1>
+                <div className="improvements-layout">
+                    <form className="improvements-panel improvement-form" onSubmit={handleSubmit}>
+                        <h2>Submit a request</h2>
+                        <fieldset disabled={isSubmitting}>
+                            <legend>Request type</legend>
+                            {improvementTypes.map((type) => (
+                                <label key={type} className="improvement-type-option">
+                                    <input type="radio" name="improvementType" required checked={improvementType === type}
+                                        onChange={() => { setImprovementType(type); submissionKey.current = null; }} />
+                                    {type}
+                                </label>
+                            ))}
+                        </fieldset>
+                        <label htmlFor="improvement-reason">Describe the improvement and why it should be made.</label>
+                        <textarea id="improvement-reason" rows={6} required disabled={isSubmitting} value={reason}
+                            onChange={(event) => { setReason(event.target.value); submissionKey.current = null; }} />
+                        <button className="button improvement-submit" disabled={loading || isSubmitting || !improvementType || !reason.trim()}>
+                            {isSubmitting ? 'Submitting…' : 'Submit request'}
+                        </button>
                     </form>
-                )}
-            </div>
+                    <section className="improvements-panel" aria-labelledby="requested-improvements">
+                        <h2 id="requested-improvements">Requested improvements</h2>
+                        <div className="improvement-filters">
+                            <label>Request type
+                                <select value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)}>
+                                    <option value="">All types</option>
+                                    {improvementTypes.map((type) => <option key={type}>{type}</option>)}
+                                </select>
+                            </label>
+                            <label>Requestor
+                                <select value={requestorFilter} onChange={(event) => setRequestorFilter(event.target.value)}>
+                                    <option value="">All requestors</option>
+                                    {[...requestors].sort((a, b) => a[1].localeCompare(b[1])).map(([id, name]) => (
+                                        <option key={id} value={id}>{name}</option>
+                                    ))}
+                                </select>
+                            </label>
+                        </div>
+                        {loading ? <p role="status">Loading improvements…</p>
+                            : loadError ? <p role="alert">{loadError} <button type="button" onClick={() => setReload((n) => n + 1)}>Retry</button></p>
+                            : !visibleRequests.length ? <p>{requests.length ? 'No requests match these filters.' : 'No improvements have been submitted yet.'}</p>
+                            : visibleRequests.map((row) => (
+                                <article key={row.improvementId} className={linkedId === row.improvementId ? 'improvement-row linked' : 'improvement-row'}
+                                    ref={linkedId === row.improvementId ? linkedRow : undefined}>
+                                    <header>
+                                        <h3>#{row.improvementId} · {row.improvementType}</h3>
+                                        {canUpdateStatus ? (
+                                            <select aria-label={`Status for request #${row.improvementId}`} value={row.status}
+                                                disabled={updatingId !== null} onChange={(event) => updateStatus(row, event.target.value)}>
+                                                {improvementStatuses.map((status) => <option key={status}>{status}</option>)}
+                                            </select>
+                                        ) : <span className="improvement-status">{row.status}</span>}
+                                    </header>
+                                    <p className="improvement-description">{row.reason}</p>
+                                    <dl>
+                                        <div><dt>Requestor</dt><dd>{requestorLabel(row)}</dd></div>
+                                        <div><dt>Requested</dt><dd><time dateTime={row.requestedAt}>{formatTime(row.requestedAt)}</time></dd></div>
+                                        <div><dt>Last updated</dt><dd><time dateTime={row.updatedAt}>{formatTime(row.updatedAt)}</time></dd></div>
+                                    </dl>
+                                </article>
+                            ))}
+                    </section>
+                </div>
+            </main>
         </div>
     );
-};
-
-export default ImprovementRequest;
+}
