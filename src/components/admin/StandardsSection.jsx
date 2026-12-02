@@ -2,7 +2,7 @@ import React from 'react';
 import AdminSelectionGrid from './AdminSelectionGrid';
 import { createStandard, getStandards, updateStandard } from '../../assets/data/apiData';
 
-const STANDARD_SCOPE_OPTIONS = ['Internal', 'External'];
+import { standardScopes } from '../../../standardScopes.js';
 const MAX_STANDARD_NAME_LENGTH = 100;
 
 const StandardsSection = ({ actionOptions, selectedAction, onActionChange }) => {
@@ -71,8 +71,8 @@ const StandardsSection = ({ actionOptions, selectedAction, onActionChange }) => 
             return;
         }
         // Existing unclassified standards can be renamed without being reclassified.
-        if (!STANDARD_SCOPE_OPTIONS.includes(scope) && !(isEditMode && !scope && !selected?.standardScope)) {
-            setError('Choose Internal or External.');
+        if (!standardScopes.includes(scope) && !(isEditMode && !scope && !selected?.standardScope)) {
+            setError('Choose Internal, External, or Both.');
             return;
         }
         const duplicate = standards.some((row) =>
@@ -219,7 +219,7 @@ const StandardsSection = ({ actionOptions, selectedAction, onActionChange }) => 
                             <option value="" disabled={!isEditMode || Boolean(selected?.standardScope)}>
                                 {isEditMode && !selected?.standardScope ? 'Unclassified' : 'Select classification'}
                             </option>
-                            {STANDARD_SCOPE_OPTIONS.map((value) => (
+                            {standardScopes.map((value) => (
                                 <option value={value} key={value}>{value}</option>
                             ))}
                         </select>

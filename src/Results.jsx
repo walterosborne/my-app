@@ -1,3 +1,4 @@
+import { standardScopes } from '../standardScopes.js';
 import { errorToast } from './errorToast.js';
 import { React, useEffect, useMemo, useState, useRef, useCallback } from 'react'
 import { useForm, Controller, useWatch } from 'react-hook-form'
@@ -1314,7 +1315,8 @@ function Results({ selectedAuditId, allAudits = [], reloadAudits }) {
   const groupedStandardOptions = useMemo(() => [
     { label: 'Internal Standards', options: standards.filter((s) => s.standardScope === 'Internal') },
     { label: 'External Standards', options: standards.filter((s) => s.standardScope === 'External') },
-    { label: 'Unclassified Standards', options: standards.filter((s) => !['Internal', 'External'].includes(s.standardScope)) }
+    { label: 'Internal and External Standards', options: standards.filter((s) => s.standardScope === 'Both') },
+    { label: 'Unclassified Standards', options: standards.filter((s) => !standardScopes.includes(s.standardScope)) }
   ].filter((group) => group.options.length > 0), [standards]);
 
   const selectedStandardsByScope = useMemo(() => {

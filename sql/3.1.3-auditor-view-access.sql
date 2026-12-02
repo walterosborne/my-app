@@ -99,6 +99,19 @@ BEGIN TRY
         EXEC (N'ALTER TABLE ' + @Audits + N' WITH CHECK ADD CONSTRAINT FK_audits_r_previousSchedule
                FOREIGN KEY (previousScheduleId) REFERENCES ' + @Audits + N' (scheduleId);');
 
+    -- 3.1.2 supplies the nullable NVARCHAR(8) classification and its original check.
+    DECLARE @Standards NVARCHAR(260) = QUOTENAME(@TargetSchema) + N'.[standards_r]';
+    IF COL_LENGTH(@Standards, 'standardScope') IS NULL
+        THROW 50344, 'Apply the 3.1.2 transition before updating standard classifications.', 1;
+    IF EXISTS (SELECT 1 FROM sys.check_constraints
+               WHERE parent_object_id = OBJECT_ID(@Standards) AND name = N'CK_standards_r_standardScope'
+                 AND definition NOT LIKE N'%''Both''%')
+        EXEC (N'ALTER TABLE ' + @Standards + N' DROP CONSTRAINT CK_standards_r_standardScope;');
+    IF NOT EXISTS (SELECT 1 FROM sys.check_constraints
+                   WHERE parent_object_id = OBJECT_ID(@Standards) AND name = N'CK_standards_r_standardScope')
+        EXEC (N'ALTER TABLE ' + @Standards + N' WITH CHECK ADD CONSTRAINT CK_standards_r_standardScope
+               CHECK (standardScope IS NULL OR standardScope IN (N''Internal'', N''External'', N''Both''));');
+
     COMMIT TRANSACTION;
 END TRY
 BEGIN CATCH

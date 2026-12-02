@@ -1,3 +1,5 @@
+import { getStageLabel, stageOptions } from './reportStages.js';
+import { findingColumns, stageColumns, reportColumns, workbookHeaders } from './reportColumns.js';
 import { useExportTask } from './useExportTask.js';
 import { errorToast } from './errorToast.js';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -77,6 +79,7 @@ const ThirtySixtyNinety = () => {
   const [causesList, setCausesList] = useState([]);
   const [propsList, setPropsList] = useState([]);
 
+  const [stageFilter, setStageFilter] = useState([]);
   const [titleFilter, setTitleFilter] = useState('');
   const [sectorFilter, setSectorFilter] = useState(null);
   const [divisionFilter, setDivisionFilter] = useState([]);
@@ -310,24 +313,6 @@ const ThirtySixtyNinety = () => {
   const intExtOptions = useMemo(() => buildSortedOptions(intExtList, 'intExtId', 'intExtName'), [intExtList]);
   const standardsOptions = useMemo(() => buildSortedOptions(standardsList, 'standardId', 'standardName'), [standardsList]);
 
-  const getStageLabel = (audit) => {
-    const stage = Number(audit?.stage);
-    if (stage === -1) return 'Historical';
-    if (stage === -2) return 'Cancelled';
-    if (audit?.approvedAt) return 'Approved';
-    if (Number(audit?.locked) === 1) return 'Pending Approval';
-    switch (stage) {
-      case 1:
-        return 'Planning';
-      case 2:
-        return 'Conduct Audit';
-      case 3:
-      case 4:
-        return 'Nonconformities';
-      default:
-        return 'Unknown';
-    }
-  };
 
   const severityLabelById = useMemo(() => {
     return new Map(severitiesList.map((item) => [Number(item.severityId), String(item.severity || '')]));
@@ -344,6 +329,7 @@ const ThirtySixtyNinety = () => {
 
   const filteredAudits = useMemo(() => {
     return audits.filter((audit) => {
+      if (stageFilter.length && !stageFilter.some((option) => option.value === getStageLabel(audit))) return false;
       if (Number(audit?.stage) === -2) return false;
       if (titleFilter && !audit.title?.toLowerCase().includes(titleFilter.toLowerCase())) {
         return false;
@@ -398,6 +384,7 @@ const ThirtySixtyNinety = () => {
     });
   }, [
     audits,
+    stageFilter,
     titleFilter,
     sectorFilter,
     divisionFilter,
@@ -424,22 +411,6 @@ const ThirtySixtyNinety = () => {
   const sortedFilteredAudits = useMemo(() => {
     return [...filteredAudits].sort((a, b) => Number(b.scheduleId) - Number(a.scheduleId));
   }, [filteredAudits]);
-
-  const stageColumns = [
-    { key: 'stagePlanning', label: 'Planning' },
-    { key: 'stageConduct', label: 'Conduct Audit' },
-    { key: 'stageNonconformities', label: 'Nonconformities' },
-    { key: 'stagePending', label: 'Pending Approval' },
-    { key: 'stageApproved', label: 'Approved' },
-    { key: 'stageHistorical', label: 'Historical' }
-  ];
-
-  const findingColumns = [
-    { key: 'findingNonconformities', label: 'Nonconformities' },
-    { key: 'findingConformities', label: 'Conformities' },
-    { key: 'findingOfis', label: 'OFIs' },
-    { key: 'findingObservations', label: 'Observations' }
-  ];
 
   const findingsBySchedule = useMemo(() => {
     const map = new Map();
@@ -615,16 +586,6 @@ const ThirtySixtyNinety = () => {
     { field: 'auditType', headerName: 'Audit Type', width: 140 },
     { field: 'expectedStartDate', headerName: 'Expected Start', width: 140 },
     { field: 'expectedCompletionDate', headerName: 'Expected Completion', width: 170 }
-  ];
-
-  const plannedCompletedColumns = [
-    { field: 'intExt', headerName: 'Int/Ext', width: 140 },
-    { field: 'division', headerName: 'Division', width: 180 },
-    { field: 'businessUnit', headerName: 'Business Unit', width: 180 },
-    { field: 'operatingUnit', headerName: 'Operating Unit', width: 180 },
-    { field: 'program', headerName: 'Program', width: 200 },
-    ...stageColumns.map((col) => ({ field: col.key, headerName: col.label, width: 150 })),
-    ...findingColumns.map((col) => ({ field: col.key, headerName: col.label, width: 150 }))
   ];
 
   const rollupResultsRows = useMemo(() => {
@@ -861,74 +822,6 @@ const ThirtySixtyNinety = () => {
     propsList
   ]);
 
-  const rollupResultsColumns = [
-    { field: 'scheduleId', headerName: 'Schedule ID', width: 130 },
-    { field: 'intExt', headerName: 'Int/Ext', width: 140 },
-    { field: 'divisions', headerName: 'Division(s)', width: 180 },
-    { field: 'businessUnits', headerName: 'BU(s)', width: 180 },
-    { field: 'operatingUnits', headerName: 'OU(s)', width: 180 },
-    { field: 'programs', headerName: 'Program(s)', width: 200 },
-    { field: 'standards', headerName: 'Standard(s)', width: 200 },
-    { field: 'plannedStartMonth', headerName: 'Planned Start Month', width: 170 },
-    { field: 'actualStartMonth', headerName: 'Actual Start Month', width: 170 },
-    { field: 'major', headerName: 'Major NCs', width: 130 },
-    { field: 'minor', headerName: 'Minor NCs', width: 130 },
-    { field: 'obs', headerName: 'Observations', width: 130 },
-    { field: 'ofi', headerName: 'OFIs', width: 110 }
-  ];
-
-  const rollupScheduleColumns = [
-    { field: 'scheduleId', headerName: 'Schedule ID', width: 130 },
-    { field: 'divisions', headerName: 'Division(s)', width: 180 },
-    { field: 'businessUnits', headerName: 'BU(s)', width: 180 },
-    { field: 'operatingUnits', headerName: 'OU(s)', width: 180 },
-    { field: 'programs', headerName: 'Program(s)', width: 200 },
-    { field: 'props', headerName: 'PrOPs', width: 260 },
-    { field: 'auditType', headerName: 'Audit Type', width: 160 },
-    { field: 'intExt', headerName: 'Int/Ext', width: 140 },
-    { field: 'stage', headerName: 'Stage', width: 170 },
-    { field: 'scheduledMonth', headerName: 'Scheduled Month', width: 170 },
-    { field: 'auditors', headerName: 'Auditors', width: 220 }
-  ];
-
-  const clausesAuditedColumns = [
-    { field: 'standard', headerName: 'Standard', width: 180 },
-    { field: 'clause', headerName: 'Clause', width: 140 },
-    { field: 'scheduleId', headerName: 'Schedule ID', width: 130 },
-    { field: 'divisions', headerName: 'Div', width: 180 },
-    { field: 'businessUnits', headerName: 'BU', width: 180 },
-    { field: 'operatingUnits', headerName: 'OU', width: 180 },
-    { field: 'programs', headerName: 'Program', width: 200 },
-    { field: 'auditType', headerName: 'Audit Type', width: 160 },
-    { field: 'stage', headerName: 'Stage', width: 170 },
-    { field: 'scheduledMonth', headerName: 'Scheduled Month', width: 170 }
-  ];
-
-  const processesAuditedColumns = [
-    { field: 'process', headerName: 'Process', width: 220 },
-    { field: 'scheduleId', headerName: 'Schedule ID', width: 130 },
-    { field: 'divisions', headerName: 'Division', width: 180 },
-    { field: 'businessUnits', headerName: 'BU', width: 180 },
-    { field: 'operatingUnits', headerName: 'OU', width: 180 },
-    { field: 'programs', headerName: 'Program', width: 200 },
-    { field: 'auditType', headerName: 'Audit Type', width: 160 },
-    { field: 'stage', headerName: 'Stage', width: 170 },
-    { field: 'scheduledMonth', headerName: 'Scheduled Month', width: 170 },
-    { field: 'auditTime', headerName: 'Audit Time (hrs)', width: 150 }
-  ];
-
-  const scheduleCommentsColumns = [
-    { field: 'scheduleId', headerName: 'Schedule ID', width: 130 },
-    { field: 'divisions', headerName: 'Division', width: 180 },
-    { field: 'businessUnits', headerName: 'BU', width: 180 },
-    { field: 'operatingUnits', headerName: 'OU', width: 180 },
-    { field: 'programs', headerName: 'Program', width: 200 },
-    { field: 'processes', headerName: 'Processes', width: 260 },
-    { field: 'stage', headerName: 'Stage', width: 170 },
-    { field: 'startDate', headerName: 'Start Date', width: 140 },
-    { field: 'comment', headerName: 'Comment', width: 320 }
-  ];
-
   const rows = reportType === 'planned-vs-completed'
     ? groupedReportRows
     : reportType === 'rollup-results'
@@ -942,19 +835,7 @@ const ThirtySixtyNinety = () => {
             : reportType === 'schedule-comments'
               ? scheduleCommentsRows
           : defaultRows;
-  const columns = reportType === 'planned-vs-completed'
-    ? plannedCompletedColumns
-    : reportType === 'rollup-results'
-      ? rollupResultsColumns
-      : reportType === 'rollup-schedule'
-        ? rollupScheduleColumns
-        : reportType === 'clauses-audited'
-          ? clausesAuditedColumns
-          : reportType === 'processes-audited'
-            ? processesAuditedColumns
-            : reportType === 'schedule-comments'
-              ? scheduleCommentsColumns
-          : defaultColumns;
+  const columns = reportColumns[reportType] ?? defaultColumns;
 
   const getPreviousCarsEffectiveLabel = (value) => {
     const parsed = Number(value);
@@ -997,15 +878,7 @@ const ThirtySixtyNinety = () => {
         return;
       }
 
-      const headers = [
-        'Int/Ext',
-        'Division',
-        'Business Unit',
-        'Operating Unit',
-        'Program',
-        ...stageColumns.map((col) => col.label),
-        ...findingColumns.map((col) => col.label)
-      ];
+      const headers = workbookHeaders(reportType);
 
       const exportRows = rows.map((row) => ([
         row.intExt,
@@ -1045,21 +918,7 @@ const ThirtySixtyNinety = () => {
         return;
       }
 
-      const headers = [
-        'Schedule ID',
-        'Int/Ext',
-        'Division(s)',
-        'BU(s)',
-        'OU(s)',
-        'Program(s)',
-        'Standard(s)',
-        'Planned Start Month',
-        'Actual Start Month',
-        'Major NCs',
-        'Minor NCs',
-        'Observations',
-        'OFIs'
-      ];
+      const headers = workbookHeaders(reportType);
 
       const exportRows = rows.map((row) => ([
         row.scheduleId,
@@ -1105,19 +964,7 @@ const ThirtySixtyNinety = () => {
         return;
       }
 
-      const headers = [
-        'Schedule ID',
-        'Division(s)',
-        'BU(s)',
-        'OU(s)',
-        'Program(s)',
-        'PrOPs',
-        'Audit Type',
-        'Int/Ext',
-        'Stage',
-        'Scheduled Month',
-        'Auditors'
-      ];
+      const headers = workbookHeaders(reportType);
 
       const exportRows = rows.map((row) => ([
         row.scheduleId,
@@ -1161,18 +1008,7 @@ const ThirtySixtyNinety = () => {
         return;
       }
 
-      const headers = [
-        'Standard',
-        'Clause',
-        'Schedule ID',
-        'Div',
-        'BU',
-        'OU',
-        'Program',
-        'Audit Type',
-        'Stage',
-        'Scheduled Month'
-      ];
+      const headers = workbookHeaders(reportType);
 
       const exportRows = rows.map((row) => ([
         row.standard,
@@ -1215,18 +1051,7 @@ const ThirtySixtyNinety = () => {
         return;
       }
 
-      const headers = [
-        'Process',
-        'Schedule ID',
-        'Division',
-        'BU',
-        'OU',
-        'Program',
-        'Audit Type',
-        'Stage',
-        'Scheduled Month',
-        'Audit Time (hrs)'
-      ];
+      const headers = workbookHeaders(reportType);
 
       const exportRows = rows.map((row) => ([
         row.process,
@@ -1269,17 +1094,7 @@ const ThirtySixtyNinety = () => {
         return;
       }
 
-      const headers = [
-        'Schedule ID',
-        'Division',
-        'BU',
-        'OU',
-        'Program',
-        'Processes',
-        'Stage',
-        'Start Date',
-        'Comment'
-      ];
+      const headers = workbookHeaders(reportType);
 
       const exportRows = rows.map((row) => ([
         row.scheduleId,
@@ -1368,14 +1183,7 @@ const ThirtySixtyNinety = () => {
         });
     };
 
-    const headers = [
-      'Schedule ID',
-      'Auditors',
-      'Planned Start Date',
-      'Scope',
-      'Program',
-      'Sites'
-    ];
+    const headers = workbookHeaders(reportType);
 
     const wb = XLSX.utils.book_new();
     addSheet(wb, 'Next 30 Days', headers, buildRows(30));
@@ -1443,6 +1251,21 @@ const ThirtySixtyNinety = () => {
               />
             </div>
 
+            <div className="filter-field">
+              <label htmlFor="report-stage">Stage</label>
+              <Select
+                inputId="report-stage"
+                isMulti
+                closeMenuOnSelect={false}
+                className="reports-select"
+                classNamePrefix="reports-select"
+                styles={customStyles}
+                placeholder="All stages"
+                options={stageOptions.filter((option) => option.value !== 'Cancelled')}
+                value={stageFilter}
+                onChange={(options) => setStageFilter(options || [])}
+              />
+            </div>
             <div className="filter-field">
               <label>Sector</label>
               <Select

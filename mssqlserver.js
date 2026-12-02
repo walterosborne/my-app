@@ -1,3 +1,4 @@
+import { standardScopes } from './standardScopes.js';
 import { registerImprovementRoutes } from './improvementRoutes.js';
 import { canAccessAudit, canEditAudit, canManageAudit, canViewAuditByProgram, parseNumberArray, readOrgViewAccess } from './auditAccess.js';
 import express from 'express';
@@ -4117,8 +4118,8 @@ const validateStandardWrite = (body, { creating = false } = {}) => {
     if (standardName.length > 100) {
         return { error: 'Standard name must be 100 characters or fewer.' };
     }
-    if (!['Internal', 'External'].includes(standardScope) && !(standardScope === null && !creating)) {
-        return { error: 'Choose Internal or External.' };
+    if (!standardScopes.includes(standardScope) && !(standardScope === null && !creating)) {
+        return { error: 'Choose Internal, External, or Both.' };
     }
     return { standardName, standardScope };
 };
@@ -4198,8 +4199,8 @@ app.put('/api/standards/:standardId/scope', async (req, res) => {
     if (!Number.isSafeInteger(standardId) || standardId <= 0) {
         return res.status(400).json({ success: false, error: 'Invalid standard ID.' });
     }
-    if (standardScope !== 'Internal' && standardScope !== 'External') {
-        return res.status(400).json({ success: false, error: 'Choose Internal or External.' });
+    if (!standardScopes.includes(standardScope)) {
+        return res.status(400).json({ success: false, error: 'Choose Internal, External, or Both.' });
     }
 
     try {

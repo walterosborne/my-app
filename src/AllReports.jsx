@@ -1,3 +1,4 @@
+import { getStageLabel, stageOptions } from './reportStages.js';
 import { fetchExportArray, mapExportItems } from './exportTasks.js';
 import { useExportTask } from './useExportTask.js';
 import { errorToast } from './errorToast.js';
@@ -84,6 +85,7 @@ const AllReports = () => {
   const [severitiesList, setSeveritiesList] = useState([]);
   const [causesList, setCausesList] = useState([]);
 
+  const [stageFilter, setStageFilter] = useState([]);
   const [titleFilter, setTitleFilter] = useState('');
   const [includeCancelledAudits, setIncludeCancelledAudits] = useState(false);
   const [includeExternalAudits, setIncludeExternalAudits] = useState(false);
@@ -253,20 +255,10 @@ const AllReports = () => {
     return Number.isNaN(stage) ? 0 : stage;
   };
 
-  const getStageLabel = (audit) => {
-    const stage = Number(audit?.stage);
-    if (stage === -2) return 'Cancelled';
-    if (stage === -1) return 'Historical';
-    if (audit?.approvedAt) return 'Approved';
-    if (Number(audit?.locked) === 1) return 'Pending Approval';
-    if (stage === 1) return 'Planning';
-    if (stage === 2) return 'Conduct Audit';
-    if (stage === 3 || stage === 4) return 'Nonconformities';
-    return 'Unknown';
-  };
 
   const filteredAudits = useMemo(() => {
     return audits.filter((audit) => {
+      if (stageFilter.length && !stageFilter.some((option) => option.value === getStageLabel(audit))) return false;
       if (!includeCancelledAudits && Number(audit?.stage) === -2) return false;
       if (!includeExternalAudits && externalAuditIds.has(audit.intExtId)) return false;
       if (includeExternalAudits && customerFilter && audit.customerId !== customerFilter.value) return false;
@@ -316,6 +308,7 @@ const AllReports = () => {
     });
   }, [
     audits,
+    stageFilter,
     titleFilter,
     includeCancelledAudits,
     includeExternalAudits,
@@ -749,7 +742,10 @@ const AllReports = () => {
                 <input
                   type="checkbox"
                   checked={includeCancelledAudits}
-                  onChange={(event) => setIncludeCancelledAudits(event.target.checked)}
+                  onChange={(event) => {
+                    setIncludeCancelledAudits(event.target.checked);
+                    if (!event.target.checked) setStageFilter((options) => options.filter((option) => option.value !== 'Cancelled'));
+                  }}
                 />
                 <span>Include cancelled audits</span>
               </label>
@@ -781,6 +777,21 @@ const AllReports = () => {
               />
             </div>
 
+            <div className="filter-field">
+              <label htmlFor="report-stage">Stage</label>
+              <Select
+                inputId="report-stage"
+                isMulti
+                closeMenuOnSelect={false}
+                className="reports-select"
+                classNamePrefix="reports-select"
+                styles={customStyles}
+                placeholder="All stages"
+                options={stageOptions.filter((option) => includeCancelledAudits || option.value !== 'Cancelled')}
+                value={stageFilter}
+                onChange={(options) => setStageFilter(options || [])}
+              />
+            </div>
             <div className="filter-field">
               <label>Sector</label>
               <Select

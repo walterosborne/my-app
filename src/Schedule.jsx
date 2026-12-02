@@ -1,3 +1,4 @@
+import { appliesToAuditType } from '../standardScopes.js';
 import { useExportTask } from './useExportTask.js';
 import { errorToast } from './errorToast.js';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -619,7 +620,7 @@ function Schedule({ selectedAuditId, allAudits = [], reloadAudits }) {
 
   const selectedStandardScope = isInternalAudit ? 'Internal' : isExternalAudit ? 'External' : null;
   const standardsOptions = standardsList
-    .filter(s => selectedStandardScope && s.standardScope === selectedStandardScope)
+    .filter(s => appliesToAuditType(s.standardScope, selectedStandardScope))
     .map(s => ({ value: s.standardId, label: s.standardName }))
     .sort((a, b) => a.label.localeCompare(b.label));
 
@@ -1116,7 +1117,7 @@ function Schedule({ selectedAuditId, allAudits = [], reloadAudits }) {
                                         ? 'Internal'
                                         : /^external\b/i.test(String(selectedOption?.label || '').trim()) ? 'External' : null;
                                       const validStandards = (getValues('standards') || []).filter(id =>
-                                        nextScope && standardsList.some(s => s.standardId === id && s.standardScope === nextScope)
+                                        nextScope && standardsList.some(s => s.standardId === id && appliesToAuditType(s.standardScope, nextScope))
                                       );
                                       setValue('standards', validStandards);
                                       clearErrors('standards');

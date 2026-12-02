@@ -38,6 +38,7 @@ function setup(t, audits, { fail = false } = {}) {
   });
   const context = {
     sortedFilteredAudits: audits,
+    includeExternalAudits: false,
     runExport: (task) => gate.run(() => task((message) => progress.push(message))),
     mapExportItems, fetchExportArray,
     buildApiUrl: (path) => `/api/${path}`,

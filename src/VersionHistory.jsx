@@ -10,6 +10,12 @@ const releases = [
     title: 'Auditor view access, improvement tracking, and repeat audits',
     summary: 'Administrators can grant view-only audit access by organization. Users can submit improvements and follow their status, or start a new schedule from an existing audit.',
     sections: [{
+      title: 'Excel reports and standards',
+      items: [
+        'Filter Excel reports by stage and preview workbook columns on the Audit Reports cards.',
+        'Select Both in Standards Management to use a standard on Internal and External audits.'
+      ]
+    }, {
       title: 'Schedule Entry',
       items: ['Choose Repeat Audit to prefill a new schedule from an accessible audit. Review its dates and assignments before submitting.']
     }, {
