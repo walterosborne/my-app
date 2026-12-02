@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { improvementTypes, improvementStatuses } from './improvementOptions.js';
+import { improvementTypes } from './improvementOptions.js';
 
 const columns = 'improvementId, requestorMyId, requestorName, improvementType, reason, status, requestedAt, updatedAt';
 const output = columns.split(', ').map((column) => `inserted.${column}`).join(', ');
@@ -20,7 +20,7 @@ export function registerImprovementRoutes({ app, pool, getCurrentUserInfo, notif
             const user = await getCurrentUserInfo(req);
             if (!user?.myid) return res.status(403).json({ error: 'A roster account is required.' });
             const result = await pool.query(`SELECT ${columns} FROM improvement_requests_r ORDER BY requestedAt DESC, improvementId DESC`);
-            res.json({ requests: result.rows.map(mapRequest), canUpdateStatus: Number(user.admin) === 1 });
+            res.json({ requests: result.rows.map(mapRequest) });
         } catch (error) {
             console.error('Error listing improvement requests:', error);
             res.status(500).json({ error: 'Unable to load improvement requests.' });
@@ -43,7 +43,7 @@ export function registerImprovementRoutes({ app, pool, getCurrentUserInfo, notif
             const result = await pool.query(
                 `INSERT INTO improvement_requests_r (requestorMyId, requestorName, improvementType, reason, submissionKey, status, requestedAt, updatedAt)
                  OUTPUT ${output}
-                 SELECT $1, $2, $3, $4, $5, N'Submitted', SYSUTCDATETIME(), SYSUTCDATETIME()
+                 SELECT $1, $2, $3, $4, $5, N'In Review', SYSUTCDATETIME(), SYSUTCDATETIME()
                  WHERE NOT EXISTS (
                      SELECT 1 FROM improvement_requests_r WITH (UPDLOCK, HOLDLOCK)
                      WHERE requestorMyId = $1 AND submissionKey = $5
@@ -75,34 +75,6 @@ export function registerImprovementRoutes({ app, pool, getCurrentUserInfo, notif
         } catch (error) {
             console.error('Error saving improvement request:', error);
             res.status(500).json({ error: 'Unable to save the improvement request.' });
-        }
-    });
-
-    app.patch('/api/improvements/:id/status', async (req, res) => {
-        try {
-            const user = await getCurrentUserInfo(req);
-            if (!user?.myid || Number(user.admin) !== 1) return res.status(403).json({ error: 'Admin access is required.' });
-            const id = Number(req.params.id);
-            const { status, previousStatus } = req.body ?? {};
-            if (!Number.isSafeInteger(id) || id < 1 || id > 2147483647
-                || !improvementStatuses.includes(status) || !improvementStatuses.includes(previousStatus)) {
-                return res.status(400).json({ error: 'Invalid improvement request or status.' });
-            }
-
-            const result = await pool.query(
-                `UPDATE improvement_requests_r
-                 SET updatedAt = CASE WHEN status <> $1 THEN SYSUTCDATETIME() ELSE updatedAt END, status = $1
-                 OUTPUT ${output}
-                 WHERE improvementId = $2 AND status = $3`,
-                [status, id, previousStatus]
-            );
-            if (result.rows.length) return res.json({ request: mapRequest(result.rows[0]) });
-            const current = await pool.query(`SELECT ${columns} FROM improvement_requests_r WHERE improvementId = $1`, [id]);
-            if (!current.rows.length) return res.status(404).json({ error: 'Improvement request not found.' });
-            res.status(409).json({ error: 'Another admin updated this request. Review its current status.', request: mapRequest(current.rows[0]) });
-        } catch (error) {
-            console.error('Error updating improvement status:', error);
-            res.status(500).json({ error: 'Unable to update the improvement status.' });
         }
     });
 }

@@ -13,7 +13,7 @@ In development, November 2026. Run `sql/3.1.3-auditor-view-access.sql` before up
 - **Repeat Audit** opens the Schedule Entry form with the selected audit’s scheduling information. Saving creates a new stage-1 audit and records the source in `audits_r.previousScheduleId`.
 - Administrators can grant an auditor view access to any combination of divisions, business units, operating units, and programs under **Admin Menu → Auditors**.
 - An organizational grant matches the corresponding field on the audit. Existing auditors start with empty organizational selections. CUI audits still require CUI approval.
-- **View/Submit Improvements** tracks new submissions by requestor MyID, type, status, and timestamps. Roster users can filter the list by type and requestor. NGAT admins can update status. Submission emails link directly to the saved request.
+- **View/Submit Improvements** tracks new submissions by requestor MyID, type, status, and timestamps. Roster users can filter the list by type and requestor. Tickets start In Review and display a read-only, color-coded status. Submission emails link directly to the saved request.
 
 ---
 
