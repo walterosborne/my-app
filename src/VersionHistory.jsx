@@ -7,9 +7,12 @@ const releases = [
     version: '3.1.3',
     date: 'November 2026',
     current: true,
-    title: 'Auditor view access and improvement tracking',
-    summary: 'Administrators can grant view-only audit access by organization. Users can submit improvements and follow their status.',
+    title: 'Auditor view access, improvement tracking, and repeat audits',
+    summary: 'Administrators can grant view-only audit access by organization. Users can submit improvements and follow their status, or start a new schedule from an existing audit.',
     sections: [{
+      title: 'Schedule Entry',
+      items: ['Choose Repeat Audit to prefill a new schedule from an accessible audit. Review its dates and assignments before submitting.']
+    }, {
       title: 'Auditor management',
       items: [
         'Select any combination of divisions, business units, operating units, and programs in the View-only audit access panel.',

@@ -1,6 +1,6 @@
 import { useExportTask } from './useExportTask.js';
 import { errorToast } from './errorToast.js';
-import { React, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useForm, Controller } from 'react-hook-form'
 import Select from "react-select"
 import { Box, Typography } from '@mui/material';
@@ -30,6 +30,35 @@ import {
 } from './assets/data/apiData';
 
 
+const normalizeIdArray = (value) => {
+  if (Array.isArray(value)) return value;
+  if (value === null || value === undefined) return [];
+  return [value];
+};
+
+function scheduleFormValues(audit = {}) {
+  const ids = (value) => normalizeIdArray(value).map(Number).filter(Number.isFinite);
+  return {
+    title: audit.title ?? '',
+    sector: audit.sectorId ?? null,
+    division: ids(audit.divisionId),
+    site: ids(audit.siteIds),
+    program: ids(audit.programIds),
+    businessUnit: ids(audit.businessUnitIds),
+    operatingUnit: ids(audit.operatingUnitIds),
+    leadAuditor: audit.leadAuditorId ?? null,
+    additionalAuditors: ids(audit.additionalAuditorIds),
+    auditType: audit.auditTypeId ?? null,
+    function: ids(audit.functionId),
+    IntExt: audit.intExtId ?? null,
+    customer: audit.customerId ?? null,
+    standards: ids(audit.standardIds),
+    StartDate: formatDateForInput(audit.expectedStartDate),
+    ExpCompDate: formatDateForInput(audit.expectedCompletionDate),
+    comment: audit.comment ?? ''
+  };
+}
+
 function Schedule({ selectedAuditId, allAudits = [], reloadAudits }) {
   const { isExporting, runExport } = useExportTask();
 
@@ -51,8 +80,9 @@ function Schedule({ selectedAuditId, allAudits = [], reloadAudits }) {
   const [loading, setLoading] = useState(true);
   const [submitted, setSubmitted] = useState(false);
   const [submittedScheduleId, setSubmittedScheduleId] = useState(null);
-  const [schedule, setSchedule] = useState(null);
-  const [auditLocked, setAuditLocked] = useState(false);
+  const [mode, setMode] = useState('');
+  const [pickedId, setPickedId] = useState(null);
+  const openedUrlId = useRef(null);
   const readOnlyToastRef = useRef(null);
   const navigate = useNavigate();
 
@@ -105,12 +135,6 @@ function Schedule({ selectedAuditId, allAudits = [], reloadAudits }) {
       const program = programsList.find(p => p.programId === programId);
       return program ? program.programName : programId;
     }).join(', ');
-  };
-
-  const normalizeIdArray = (value) => {
-    if (Array.isArray(value)) return value;
-    if (value === null || value === undefined) return [];
-    return [value];
   };
 
   // Helper function to get division name(s) from divisionId(s)
@@ -212,26 +236,20 @@ function Schedule({ selectedAuditId, allAudits = [], reloadAudits }) {
     }).join(', ');
   };
 
-  const [selectedAudit, setSelectedAudit] = useState(null);
-  const isViewOnly = Boolean(selectedAudit?.scheduleId && selectedAudit?.canEdit === false);
+  const entryAudits = useMemo(() => allAudits.filter((audit) => {
+    const stage = Number(audit.stage);
+    if (stage === -2 || stage === -3) return false;
+    if (mode === 'Repeat') return Number(audit.cui) !== 1 || Number(userInfo?.cuiApproved) === 1;
+    return stage !== -1;
+  }), [allAudits, mode, userInfo]);
+  const pickedAudit = entryAudits.find((audit) => audit.scheduleId === pickedId);
+  const selectedAudit = mode === 'Edit' ? pickedAudit : null;
+  const isViewOnly = selectedAudit?.canEdit === false;
+  const auditLocked = Number(selectedAudit?.locked) === 1;
   const readOnlyStyle = isViewOnly ? { pointerEvents: 'none', opacity: 0.65 } : undefined;
-  const [rowSelectionModel, setRowSelectionModel] = useState({
-    type: 'include',
-    ids: new Set()
-  });
-  const entryAudits = useMemo(() => {
-    return allAudits.filter((audit) => ![-1, -2].includes(Number(audit?.stage)));
-  }, [allAudits]);
-  const isSameSelectionModel = (nextModel, currentModel) => {
-    if (!nextModel || !currentModel) return false;
-    if (nextModel.type !== currentModel.type) return false;
-    if (!nextModel.ids || !currentModel.ids) return false;
-    if (nextModel.ids.size !== currentModel.ids.size) return false;
-    for (const id of nextModel.ids) {
-      if (!currentModel.ids.has(id)) return false;
-    }
-    return true;
-  };
+  const rowSelectionModel = useMemo(() => ({
+    type: 'include', ids: new Set(pickedId == null ? [] : [pickedId])
+  }), [pickedId]);
 
   useEffect(() => {
     if (!isViewOnly || !selectedAudit?.scheduleId) {
@@ -251,49 +269,29 @@ function Schedule({ selectedAuditId, allAudits = [], reloadAudits }) {
     getValues,
     watch,
     clearErrors
-  } = useForm(
-    {
-      defaultValues: {
-      }
-    }
-  )
+  } = useForm({ defaultValues: scheduleFormValues() });
 
-  // Find selected audit from URL or from user selection
+  const openSchedule = useCallback((nextMode, audit) => {
+    setMode(nextMode);
+    setPickedId(audit?.scheduleId ?? null);
+    setSubmitted(false);
+    setSubmittedScheduleId(null);
+    reset(scheduleFormValues(audit));
+  }, [reset]);
+
   useEffect(() => {
-    if (selectedAuditId && entryAudits.length > 0) {
-      const audit = entryAudits.find(a => a.scheduleId === selectedAuditId);
-      if (audit) {
-        setSelectedAudit(audit);
-        setRowSelectionModel((prev) => {
-          const nextModel = { type: 'include', ids: new Set([selectedAuditId]) };
-          return isSameSelectionModel(nextModel, prev) ? prev : nextModel;
-        });
-        // Convert to schedule format that matches DataGrid rows
-        const scheduleFormat = {
-          id: audit.scheduleId,
-          scheduleId: audit.scheduleId,
-          title: audit.title,
-          leadAuditor: getLeadAuditorName(audit.leadAuditorId),
-          division: getDivisionName(audit.divisionId),
-          programs: getProgramNames(audit.programIds)
-        };
-        setSchedule(scheduleFormat);
-      }
+    if (!selectedAuditId) {
+      openedUrlId.current = null;
+      return;
     }
-  }, [selectedAuditId, entryAudits, setValue]);
-
-  // Update selectedAudit when allAudits changes (e.g., after submission)
-  useEffect(() => {
-    if (schedule && schedule.scheduleId && entryAudits.length > 0) {
-      const updatedAudit = entryAudits.find(a => a.scheduleId === schedule.scheduleId);
-      if (updatedAudit) {
-        setSelectedAudit(updatedAudit);
-      }
+    if (loading || openedUrlId.current === selectedAuditId) return;
+    const audit = allAudits.find((row) => row.scheduleId === selectedAuditId && ![-1, -2, -3].includes(Number(row.stage)));
+    if (audit) {
+      openedUrlId.current = selectedAuditId;
+      openSchedule('Edit', audit);
     }
-  }, [entryAudits, schedule]);
+  }, [selectedAuditId, allAudits, loading, openSchedule]);
 
-
-  const mode = watch('mode');
   const startDate = watch('StartDate');
   const completionDate = watch('ExpCompDate');
   const selectedSectorId = watch('sector');
@@ -625,119 +623,8 @@ function Schedule({ selectedAuditId, allAudits = [], reloadAudits }) {
     .map(s => ({ value: s.standardId, label: s.standardName }))
     .sort((a, b) => a.label.localeCompare(b.label));
 
-  useEffect(() => {
-    if (mode === 'New') {
-      setSchedule(null);
-      setSelectedAudit(null);
-      setRowSelectionModel({
-        type: 'include',
-        ids: new Set()
-      });
-    }
-  }, [mode]);
-
-  useEffect(() => {
-    console.log("Selected schedule changed:", schedule);
-    console.log("Selected audit:", selectedAudit);
-    console.log("Selected audit title:", selectedAudit?.title);
-    console.log("Selected audit comment:", selectedAudit?.comment);
-    if (schedule) {
-      // Automatically set mode to Edit when a schedule is set
-      setValue("mode", "Edit");
-      // Clear any validation errors when loading audit data
-      clearErrors();
-
-      // Check locked status
-      if (selectedAudit?.locked !== undefined) {
-        console.log("Setting auditLocked - selectedAudit.locked:", selectedAudit.locked, "Type:", typeof selectedAudit.locked);
-        setAuditLocked(selectedAudit.locked === 1);
-        console.log("auditLocked will be set to:", selectedAudit.locked === 1);
-      } else {
-        console.log("selectedAudit.locked is undefined");
-      }
-
-      // Set title if available
-      if (selectedAudit && selectedAudit.title) {
-        console.log("Setting title to:", selectedAudit.title);
-        setValue("title", selectedAudit.title);
-      }
-      // Set sector if available
-      if (selectedAudit && selectedAudit.sectorId) {
-        setValue("sector", selectedAudit.sectorId);
-      }
-      // Set division if available
-      if (selectedAudit && selectedAudit.divisionId) {
-        const divisionIds = normalizeIdArray(selectedAudit.divisionId).map((id) => Number(id)).filter((id) => Number.isFinite(id));
-        setValue("division", divisionIds);
-      }
-      // Set site if available
-      if (selectedAudit && selectedAudit.siteIds) {
-        setValue("site", selectedAudit.siteIds);
-      }
-      // Set programs if available
-      if (selectedAudit && selectedAudit.programIds) {
-        console.log("Setting programs to:", selectedAudit.programIds);
-        setValue("program", selectedAudit.programIds);
-      }
-      // Set business units if available
-      if (selectedAudit && selectedAudit.businessUnitIds) {
-        setValue("businessUnit", selectedAudit.businessUnitIds);
-      }
-      // Set operating units if available
-      if (selectedAudit && selectedAudit.operatingUnitIds) {
-        setValue("operatingUnit", selectedAudit.operatingUnitIds);
-      }
-      // Set lead auditor if available
-      if (selectedAudit && selectedAudit.leadAuditorId) {
-        setValue("leadAuditor", selectedAudit.leadAuditorId);
-      }
-      // Set additional auditors if available
-      if (selectedAudit && selectedAudit.additionalAuditorIds) {
-        setValue("additionalAuditors", selectedAudit.additionalAuditorIds);
-      }
-      // Set audit type if available
-      if (selectedAudit && selectedAudit.auditTypeId) {
-        setValue("auditType", selectedAudit.auditTypeId);
-      }
-      // Set function if available
-      if (selectedAudit && selectedAudit.functionId) {
-        const functionIds = normalizeIdArray(selectedAudit.functionId).map((id) => Number(id)).filter((id) => Number.isFinite(id));
-        setValue("function", functionIds);
-      }
-      // Set int/ext if available
-      if (selectedAudit && selectedAudit.intExtId) {
-        setValue("IntExt", selectedAudit.intExtId);
-      }
-      setValue("customer", selectedAudit?.customerId ?? null);
-      // Set standards if available
-      if (selectedAudit && selectedAudit.standardIds) {
-        setValue("standards", selectedAudit.standardIds);
-      }
-      // Set expected start date if available
-      if (selectedAudit && selectedAudit.expectedStartDate) {
-        const startDate = formatDateForInput(selectedAudit.expectedStartDate);
-        setValue("StartDate", startDate);
-      }
-      // Set expected completion date if available
-      if (selectedAudit && selectedAudit.expectedCompletionDate) {
-        const compDate = formatDateForInput(selectedAudit.expectedCompletionDate);
-        setValue("ExpCompDate", compDate);
-      }
-      // Set comment if available
-      if (selectedAudit && selectedAudit.comment) {
-        setValue("comment", selectedAudit.comment);
-      }
-    } else {
-      // Reset form but keep the mode value
-      const currentMode = mode;
-      reset();
-      if (currentMode) {
-        setValue("mode", currentMode);
-      }
-    }
-  }, [schedule, selectedAudit]); // Runs effect whenever schedule or selectedAudit changes
-
   async function onSubmit(data) {
+    if (submitted || !mode || (mode !== 'New' && !pickedAudit)) return;
     if (isViewOnly) {
       errorToast(`Audit ${selectedAudit?.scheduleId} is view-only because you are not assigned as an auditor.`);
       return;
@@ -746,24 +633,16 @@ function Schedule({ selectedAuditId, allAudits = [], reloadAudits }) {
       // Generate a unique hash for tracking new records
       const hash = Math.random().toString(36).substring(2, 22);
 
-      console.log("Submitting data - comment:", data.comment);
-
-      const computeStage = (fallbackStage) => {
-        const currentStage = selectedAudit?.stage ?? 0;
-        return Math.max(currentStage, fallbackStage);
-      };
-
-
-      // Prepare audit data
       const auditData = {
         scheduleId: selectedAudit?.scheduleId || null,
+        ...(mode === 'Repeat' && { previousScheduleId: pickedAudit.scheduleId }),
         title: data.title,
         auditTypeId: data.auditType,
         intExtId: data.IntExt,
         customerId: canSelectCustomer ? data.customer || null : null,
         functionId: data.function || [],
         standardIds: data.standards || [],
-        stage: computeStage(1),
+        stage: Math.max(selectedAudit?.stage ?? 1, 1),
         expectedStartDate: data.StartDate || null,
         expectedCompletionDate: data.ExpCompDate || null,
         divisionId: data.division || [],
@@ -775,12 +654,9 @@ function Schedule({ selectedAuditId, allAudits = [], reloadAudits }) {
         leadAuditorId: data.leadAuditor || null,
         additionalAuditorIds: data.additionalAuditors || [],
         comment: data.comment || '',
-        hash: hash
-        ,
+        hash,
         targetStage: 1
       };
-
-      console.log("Audit data being sent:", auditData);
 
       // Save to database
       const response = await fetch(buildApiUrl('audits'), {
@@ -794,31 +670,14 @@ function Schedule({ selectedAuditId, allAudits = [], reloadAudits }) {
       const result = await response.json();
 
       if (result.success) {
-        let finalScheduleId = selectedAudit?.scheduleId;
-
-        // If this was a new record, retrieve the assigned scheduleId using the hash
-        if (!selectedAudit?.scheduleId) {
-          const idResponse = await fetch(`${buildApiUrl('audits')}?hash=${hash}`);
-          const audits = await idResponse.json();
-          if (audits && audits.length > 0) {
-            finalScheduleId = audits[0].scheduleId;
-          }
-        }
-
         toast.success('Submitted!');
         if (result.emailWarning) {
           errorToast(result.emailWarning);
         }
         setSubmitted(true);
-        setSubmittedScheduleId(finalScheduleId);
+        setSubmittedScheduleId(result.scheduleId);
 
-        // Reload all audit data - add small delay to ensure DB transaction completes
-        if (reloadAudits) {
-          console.log('Reloading audits after submission...');
-          await new Promise(resolve => setTimeout(resolve, 500)); // Wait 500ms
-          await reloadAudits();
-          console.log('Audits reloaded successfully');
-        }
+        if (reloadAudits) await reloadAudits();
       } else {
         throw new Error(result.error || 'Failed to save audit');
       }
@@ -836,7 +695,7 @@ function Schedule({ selectedAuditId, allAudits = [], reloadAudits }) {
       return;
     }
     try {
-      if (!schedule?.scheduleId) {
+      if (!selectedAudit?.scheduleId) {
         throw new Error('No audit selected');
       }
 
@@ -846,7 +705,7 @@ function Schedule({ selectedAuditId, allAudits = [], reloadAudits }) {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          scheduleId: schedule.scheduleId
+          scheduleId: selectedAudit.scheduleId
         })
       });
 
@@ -854,7 +713,6 @@ function Schedule({ selectedAuditId, allAudits = [], reloadAudits }) {
 
       if (result.success) {
         toast.success('Audit unlocked successfully!');
-        setAuditLocked(false);
         // Reload all audit data to refresh the state
         if (reloadAudits) {
           await reloadAudits();
@@ -867,33 +725,7 @@ function Schedule({ selectedAuditId, allAudits = [], reloadAudits }) {
     }
   }
   function handleReset() {
-    const currentMode = mode;
-    setSubmitted(false);
-    setSubmittedScheduleId(null);
-
-    if (currentMode === 'New') {
-      // In New mode, clear everything
-      reset();
-      setSelectedAudit(null);
-      setSchedule(null);
-      setRowSelectionModel({
-        type: 'include',
-        ids: new Set()
-      });
-      setValue("mode", "New");
-    } else if (currentMode === 'Edit' && selectedAudit) {
-      // In Edit mode, restore the saved data
-      setSchedule({
-        id: selectedAudit.scheduleId,
-        scheduleId: selectedAudit.scheduleId,
-        title: selectedAudit.title,
-        leadAuditor: getLeadAuditorName(selectedAudit.leadAuditorId),
-        division: getDivisionName(selectedAudit.divisionId),
-        programs: getProgramNames(selectedAudit.programIds)
-      });
-
-      // The useEffect will repopulate the form from selectedAudit
-    }
+    openSchedule(mode, pickedAudit);
   }
 
   function onValidationError(errors) {
@@ -917,7 +749,7 @@ function Schedule({ selectedAuditId, allAudits = [], reloadAudits }) {
     const formData = watch();
 
     // Determine filename and sheet name
-    const fileName = mode === 'New' ? 'New Schedule' : `Schedule ${selectedAudit?.scheduleId || ''}`;
+    const fileName = mode !== 'Edit' ? 'New Schedule' : `Schedule ${selectedAudit?.scheduleId || ''}`;
     const sheetName = fileName;
 
     // Helper function to format arrays as semicolon-separated strings
@@ -1041,28 +873,21 @@ function Schedule({ selectedAuditId, allAudits = [], reloadAudits }) {
             <div className='section' style={{ border: '1px solid transparent', marginTop: '0px', padding: '0px' }}>
               <label className='sectiontitle' style={{ marginLeft: '0px', marginTop: '10px' }}>Select Mode</label>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
-                <div style={{ display: 'flex', flexDirection: 'row' }}>
-                  <input
-                    {...register("mode", {
-                      required: 'Mode is required'
-                    })} type="radio" name='mode' value={'New'} />
-                  <label htmlFor='' style={{ marginLeft: '3px' }}>New Entry</label>
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'row' }}>
-                  <input
-                    {...register("mode", {
-                      required: 'Mode is required'
-                    })} type="radio" name='mode' value={'Edit'} />
-                  <label style={{ marginLeft: '3px' }}>Edit Entry</label>
-                </div>
+                {[['New', 'New Entry'], ['Edit', 'Edit Entry'], ['Repeat', 'Repeat Audit']].map(([value, label]) => (
+                  <label key={value}>
+                    <input type="radio" name="mode" value={value} checked={mode === value}
+                      disabled={isSubmitting} onChange={() => openSchedule(value)} /> {label}
+                  </label>
+                ))}
               </div>
             </div>
             {mode && <>
-              {mode === 'Edit' && <Box sx={{ height: 400, width: '100%', marginTop: '10px' }}>
+              {mode !== 'New' && <Box sx={{ height: 400, width: '100%', marginTop: '10px' }}>
                 <DataGrid
                   rows={schedules}
                   columns={columns}
                   checkboxSelection
+                  disableRowSelectionExcludeModel
                   disableMultipleRowSelection
                   getRowId={(row) => row.scheduleId}
                   rowSelectionModel={rowSelectionModel}
@@ -1074,27 +899,9 @@ function Schedule({ selectedAuditId, allAudits = [], reloadAudits }) {
                     bottom: params.isLastVisible ? 0 : 5,
                   })}
                   onRowSelectionModelChange={(selectionModel) => {
-                    if (!selectionModel?.ids) return;
-                    if (isSameSelectionModel(selectionModel, rowSelectionModel)) return;
-                    setRowSelectionModel(selectionModel);
-                    if (selectionModel.ids.size > 0) {
-                      const scheduleID = Array.from(selectionModel.ids)[0];
-                      const selectedSchedule = schedules.find(s => s.scheduleId === scheduleID);
-                      // Find the original audit object with programIds
-                      const originalAudit = entryAudits.find(a => a.scheduleId === scheduleID);
-                      console.log("Row selected - Schedule ID:", scheduleID);
-                      console.log("Row selected - Audit title:", originalAudit?.title);
-                      console.log("Row selected - Audit comment:", originalAudit?.comment);
-                      console.log("Row selected - Full audit object:", originalAudit);
-                      if (originalAudit) {
-                        setSelectedAudit(originalAudit);
-                        setSchedule(selectedSchedule);
-                      }
-                    } else {
-                      //No row selected, clearing schedule
-                      setSelectedAudit(null);
-                      setSchedule(null);
-                    }
+                    if (isSubmitting || selectionModel.type !== 'include') return;
+                    const nextId = selectionModel.ids.values().next().value ?? null;
+                    if (nextId !== pickedId) openSchedule(mode, entryAudits.find((audit) => audit.scheduleId === nextId));
                   }}
                   //sx is used to style MUI components; the & symbol targets nested elements; the rows of the grid are called MuiDataGrid-rows;
                   sx={{ // We set the style to a function that checks the theme mode and applies different background colors for light and dark modes
@@ -1105,14 +912,16 @@ function Schedule({ selectedAuditId, allAudits = [], reloadAudits }) {
                 />
 
               </Box>}
-              {schedule && <h2 style={{ marginTop: '5px' }}>Currently Editing Schedule: {schedule.scheduleId}</h2>}
-              {schedule && isViewOnly && (
+              {pickedAudit && <h2 style={{ marginTop: '5px' }}>
+                {mode === 'Repeat' ? 'New audit based on schedule' : 'Currently editing schedule'} #{pickedAudit.scheduleId}
+              </h2>}
+              {isViewOnly && (
                 <p style={{ marginTop: '6px', color: '#666' }}>
                   You are not assigned as an auditor on this audit. Fields are view-only.
                 </p>
               )}
               {/* Sections mimic the old streamlit containers with borders */}
-              {(mode !== 'Edit' || schedule) && (
+              {(mode === 'New' || pickedAudit) && (
                 <>
                   {(mode !== 'Edit' || !auditLocked) ?
                     (

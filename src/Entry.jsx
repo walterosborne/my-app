@@ -43,7 +43,7 @@ const Entry = () => {
     const [searchParams] = useSearchParams();
     const navigate = useNavigate();
     const location = useLocation();
-    const type = searchParams.get('type');
+    const type = location.pathname === '/schedule' ? 'schedule' : searchParams.get('type');
     const auditId = React.useMemo(() => {
         const queryAudit = searchParams.get('audit');
         if (queryAudit) {

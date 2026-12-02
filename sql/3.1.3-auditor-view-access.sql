@@ -1,5 +1,5 @@
 /*
-NGAT 3.1.3 — Auditor view access and improvement request tracking.
+NGAT 3.1.3 — Auditor view access and tracking for improvements and repeat audits.
 Run in the audit database. Existing auditors start with no organizational grants.
 */
 SET NOCOUNT ON;
@@ -41,6 +41,28 @@ BEGIN TRY
             updatedAt DATETIME2(3) NOT NULL DEFAULT SYSUTCDATETIME(),
             UNIQUE (requestorMyId, submissionKey)
         );');
+
+    DECLARE @Audits NVARCHAR(260) = QUOTENAME(@TargetSchema) + N'.[audits_r]';
+    DECLARE @AuditsId INT = OBJECT_ID(@Audits, N'U');
+    IF @AuditsId IS NULL
+        THROW 50343, 'audits_r is missing in the selected schema.', 1;
+    IF COL_LENGTH(@Audits, 'previousScheduleId') IS NULL
+        EXEC (N'ALTER TABLE ' + @Audits + N' ADD previousScheduleId INT NULL;');
+
+    -- Schema copies made with SELECT INTO can lack the unique key required by a foreign key.
+    IF NOT EXISTS (
+        SELECT 1 FROM sys.indexes i
+        WHERE i.object_id = @AuditsId AND i.is_unique = 1 AND i.has_filter = 0
+          AND i.is_disabled = 0 AND i.is_hypothetical = 0
+          AND INDEX_COL(@Audits, i.index_id, 1) = N'scheduleId'
+          AND NOT EXISTS (SELECT 1 FROM sys.index_columns k
+                          WHERE k.object_id = @AuditsId AND k.index_id = i.index_id AND k.key_ordinal > 1)
+    )
+        EXEC (N'CREATE UNIQUE INDEX UX_audits_r_scheduleId ON ' + @Audits + N' (scheduleId);');
+    IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys
+                   WHERE parent_object_id = @AuditsId AND name = N'FK_audits_r_previousSchedule')
+        EXEC (N'ALTER TABLE ' + @Audits + N' WITH CHECK ADD CONSTRAINT FK_audits_r_previousSchedule
+               FOREIGN KEY (previousScheduleId) REFERENCES ' + @Audits + N' (scheduleId);');
 
     COMMIT TRANSACTION;
 END TRY

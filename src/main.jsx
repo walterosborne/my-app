@@ -24,7 +24,6 @@ const ThirtySixtyNinety = lazy(() => import('./ThirtySixtyNinety.jsx'))
 const Entry = lazy(() => import('./Entry.jsx'))
 const Approval = lazy(() => import('./Approval.jsx'))
 const EmailOutbox = lazy(() => import('./EmailOutbox.jsx'))
-const Schedule = lazy(() => import('./Schedule.jsx'))
 const Planning = lazy(() => import('./Planning.jsx'))
 const Results = lazy(() => import('./Results.jsx'))
 const Nonconformities = lazy(() => import('./Nonconformaties.jsx'))
@@ -287,7 +286,7 @@ createRoot(document.getElementById('root')).render(
             <Route path="/entry" element={<Entry />} />
             <Route path="/approve/:scheduleId" element={<Approval />} />
             <Route path="/email-outbox" element={<EmailOutbox />} />
-            <Route path="/schedule" element={<Schedule />} />
+            <Route path="/schedule" element={<Entry />} />
             <Route path="/planning" element={<Planning />} />
             <Route path="/results" element={<Results />} />
             <Route path="/nonconformaties" element={<Nonconformities />} />

@@ -127,6 +127,7 @@ const getReferenceList = async (key, endpoint, skipCache = false) => {
 // Export async functions for each data type
 export async function getAudits(skipCache = false) {
     const { pathname, searchParams } = getHashRouteContext();
+    if (pathname === '/schedule') return await fetchData('entry-audits?type=schedule', skipCache);
     if (pathname === '/entry') {
         const entryType = searchParams.get('type') || 'summary';
         return await fetchData(`entry-audits?type=${encodeURIComponent(entryType)}`, skipCache);

@@ -1567,6 +1567,7 @@ const normalizeAuditArrayForStorage = (value) => {
 
 const AUDIT_SELECT_BASE_COLUMNS = [
     'scheduleid',
+    'previousscheduleid',
     'title',
     'audittypeid',
     'intextid',
@@ -1670,6 +1671,7 @@ const parseAuditRow = (row) => {
     const additionalApprovers = normalizeStringArray(row.additionalapprovers ?? row.additionalauditors);
     return {
         scheduleId: row.scheduleid,
+        previousScheduleId: row.previousscheduleid ?? null,
         title: row.title,
         auditTypeId: row.audittypeid,
         intExtId: row.intextid,
@@ -5692,9 +5694,13 @@ app.put('/api/audits/:scheduleId', async (req, res) => {
             let paramCount = 1;
 
             for (const [key, value] of Object.entries(updates)) {
-                if (key === 'scheduleId') continue;
+                if (['scheduleid', 'previousscheduleid'].includes(key.toLowerCase())) continue;
 
-                fields.push(`${key} = $${paramCount}`);
+                if (!/^[a-z][a-z0-9_]*$/i.test(key)) {
+                    await rollbackTransaction(client);
+                    return res.status(400).json({ success: false, error: 'Invalid audit field.' });
+                }
+                fields.push(`[${key}] = $${paramCount}`);
                 const serializedValue = (key === 'functionId' || key === 'divisionId')
                     ? normalizeAuditArrayForStorage(value)
                     : Array.isArray(value)
@@ -5726,7 +5732,26 @@ app.put('/api/audits/:scheduleId', async (req, res) => {
 app.post('/api/audits', async (req, res) => {
     const client = await pool.connect();
     try {
-        const audit = req.body;
+        let audit = req.body;
+        if (audit.previousScheduleId != null) {
+            const sourceId = audit.previousScheduleId;
+            if (audit.scheduleId != null || !Number.isSafeInteger(sourceId) || sourceId <= 0 || sourceId > 2147483647) {
+                return res.status(400).json({ success: false, error: 'A repeat requires a valid source schedule and a new audit.' });
+            }
+            const userInfo = await getCurrentUserInfo(req);
+            const source = await getAuditForAccessCheck(client, sourceId);
+            if (!source || !userInfo?.auditorid || Number(source.stage) === -2
+                || !canAccessAudit({ audit: source, userInfo }) || !hasCuiAccess({ audit: source, userInfo })) {
+                return res.status(403).json({ success: false, error: 'This source audit is unavailable for repeat scheduling.' });
+            }
+
+            // Use the edited Schedule Entry fields. The actual start date belongs to Conduct Audit.
+            const repeat = { previousScheduleId: sourceId, stage: 1, targetStage: 1 };
+            for (const field of stageColumnGroups[1]) {
+                if (field !== 'startDate') repeat[field] = audit[field];
+            }
+            audit = repeat;
+        }
         const existingScheduleId = audit.scheduleId;
         const isNewAudit = !existingScheduleId;
         if (existingScheduleId) {
@@ -5768,12 +5793,12 @@ app.post('/api/audits', async (req, res) => {
                     leadAuditorId, additionalAuditorIds, comment, scope, safety,
                     clearance, safetyEquipmentIds, trainingRequirementIds,
                     famaIds, intervieweeIds, specialConsiderations, overview, evaluator, relatedItems,
-                    programManager, maLeadManager, cui, delayCause, hash, customerId,
+                    programManager, maLeadManager, cui, delayCause, hash, customerId, previousScheduleId,
                     createdAt, updatedAt
                 ) VALUES (
                     $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
                     $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25,
-                    $26, $27, $28, $29, $30, $31, $32, $33, $34, $35,
+                    $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36,
                     CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
                 );
                 SELECT CAST(SCOPE_IDENTITY() AS INT) AS scheduleId;`,
@@ -5788,7 +5813,7 @@ app.post('/api/audits', async (req, res) => {
                     JSON.stringify(audit.safetyEquipmentIds), JSON.stringify(audit.trainingRequirementIds), JSON.stringify(audit.famaIds),
                     JSON.stringify(audit.intervieweeIds), audit.specialConsiderations, audit.overview, audit.evaluator,
                     audit.relatedItems, audit.programManager, audit.maLeadManager, audit.cui, audit.delayCause,
-                    audit.hash, audit.customerId ?? null
+                    audit.hash, audit.customerId ?? null, audit.previousScheduleId ?? null
                 ]
             );
             audit.scheduleId = result.rows[0].scheduleid;
