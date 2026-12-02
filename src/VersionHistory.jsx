@@ -22,7 +22,7 @@ const releases = [
       title: 'Improvement requests',
       items: [
         'View submitted improvements alongside the submission form and filter by request type or requestor.',
-        'Open a request from its notification email. Administrators can update its status on the same page.'
+        'Open a request from its notification email. New requests start In Review. Ticket colors show their current status.'
       ]
     }]
   },

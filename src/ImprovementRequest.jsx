@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { errorToast } from './errorToast.js';
 import { API_BASE } from './assets/data/apiData';
-import { improvementStatuses, improvementTypes } from '../improvementOptions.js';
+import { improvementTypes } from '../improvementOptions.js';
 import './Entry.css';
 import './App.css';
 import './ImprovementRequest.css';
@@ -22,8 +22,6 @@ export default function ImprovementRequest() {
     const [reason, setReason] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [requests, setRequests] = useState([]);
-    const [canUpdateStatus, setCanUpdateStatus] = useState(false);
-    const [updatingId, setUpdatingId] = useState(null);
     const [typeFilter, setTypeFilter] = useState('');
     const [requestorFilter, setRequestorFilter] = useState('');
     const [loading, setLoading] = useState(true);
@@ -41,7 +39,6 @@ export default function ImprovementRequest() {
                 if (!response.ok) throw new Error(data.error || 'Unable to load improvements.');
                 if (!controller.signal.aborted) {
                     setRequests(data.requests);
-                    setCanUpdateStatus(data.canUpdateStatus);
                 }
             } catch (error) {
                 if (!controller.signal.aborted) setLoadError(error.message);
@@ -81,27 +78,6 @@ export default function ImprovementRequest() {
             errorToast(error.message || 'Submission failed.');
         } finally {
             setIsSubmitting(false);
-        }
-    }
-
-    async function updateStatus(request, status) {
-        setUpdatingId(request.improvementId);
-        try {
-            const response = await fetch(`${API_BASE}/improvements/${request.improvementId}/status`, {
-                method: 'PATCH',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ status, previousStatus: request.status })
-            });
-            const data = await response.json();
-            if (data.request) {
-                setRequests((previous) => previous.map((row) => row.improvementId === request.improvementId ? data.request : row));
-            }
-            if (!response.ok) throw new Error(data.error || 'Status update failed.');
-            toast.success('Status updated.');
-        } catch (error) {
-            errorToast(error.message || 'Status update failed.');
-        } finally {
-            setUpdatingId(null);
         }
     }
 
@@ -159,16 +135,11 @@ export default function ImprovementRequest() {
                             : loadError ? <p role="alert">{loadError} <button type="button" onClick={() => setReload((n) => n + 1)}>Retry</button></p>
                             : !visibleRequests.length ? <p>{requests.length ? 'No requests match these filters.' : 'No improvements have been submitted yet.'}</p>
                             : visibleRequests.map((row) => (
-                                <article key={row.improvementId} className={linkedId === row.improvementId ? 'improvement-row linked' : 'improvement-row'}
+                                <article key={row.improvementId} data-status={row.status} className={linkedId === row.improvementId ? 'improvement-row linked' : 'improvement-row'}
                                     ref={linkedId === row.improvementId ? linkedRow : undefined}>
                                     <header>
                                         <h3>#{row.improvementId} · {row.improvementType}</h3>
-                                        {canUpdateStatus ? (
-                                            <select aria-label={`Status for request #${row.improvementId}`} value={row.status}
-                                                disabled={updatingId !== null} onChange={(event) => updateStatus(row, event.target.value)}>
-                                                {improvementStatuses.map((status) => <option key={status}>{status}</option>)}
-                                            </select>
-                                        ) : <span className="improvement-status">{row.status}</span>}
+                                        <span className="improvement-status">{row.status}</span>
                                     </header>
                                     <p className="improvement-description">{row.reason}</p>
                                     <dl>

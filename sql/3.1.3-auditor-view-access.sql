@@ -35,12 +35,47 @@ BEGIN TRY
             improvementType NVARCHAR(32) NOT NULL CHECK (improvementType IN
                 (N''Enhancement'', N''Bug Report'', N''Feature Request'', N''Other'')),
             reason NVARCHAR(MAX) NOT NULL,
-            status NVARCHAR(32) NOT NULL DEFAULT N''Submitted'' CHECK (status IN
-                (N''Submitted'', N''In Review'', N''In Progress'', N''Completed'', N''Declined'')),
+            status NVARCHAR(32) NOT NULL,
             requestedAt DATETIME2(3) NOT NULL DEFAULT SYSUTCDATETIME(),
             updatedAt DATETIME2(3) NOT NULL DEFAULT SYSUTCDATETIME(),
             UNIQUE (requestorMyId, submissionKey)
         );');
+
+    -- Earlier 3.1.3 installs used SQL Server-generated names for these constraints.
+    DECLARE @RequestTableId INT = OBJECT_ID(@Requests, N'U');
+    DECLARE @StatusColumnId INT = COLUMNPROPERTY(@RequestTableId, N'status', 'ColumnId');
+    DECLARE @OldDefault NVARCHAR(258), @OldStatusCheck NVARCHAR(258);
+    SELECT @OldDefault = QUOTENAME(name) FROM sys.default_constraints
+        WHERE parent_object_id = @RequestTableId AND parent_column_id = @StatusColumnId
+          AND name <> N'DF_improvement_requests_r_status';
+    SELECT @OldStatusCheck = QUOTENAME(name) FROM sys.check_constraints
+        WHERE parent_object_id = @RequestTableId AND parent_column_id = @StatusColumnId
+          AND is_system_named = 1 AND definition LIKE N'%Submitted%';
+    IF @OldDefault IS NOT NULL
+        EXEC (N'ALTER TABLE ' + @Requests + N' DROP CONSTRAINT ' + @OldDefault);
+    IF @OldStatusCheck IS NOT NULL
+        EXEC (N'ALTER TABLE ' + @Requests + N' DROP CONSTRAINT ' + @OldStatusCheck);
+    EXEC (N'UPDATE ' + @Requests + N' SET status = N''In Review'', updatedAt = SYSUTCDATETIME()
+           WHERE status = N''Submitted'';');
+    IF NOT EXISTS (SELECT 1 FROM sys.default_constraints WHERE parent_object_id = @RequestTableId AND parent_column_id = @StatusColumnId)
+        EXEC (N'ALTER TABLE ' + @Requests + N' ADD CONSTRAINT DF_improvement_requests_r_status DEFAULT N''In Review'' FOR status;');
+    IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id = @RequestTableId AND name = N'CK_improvement_requests_r_status')
+        EXEC (N'ALTER TABLE ' + @Requests + N' WITH CHECK ADD CONSTRAINT CK_improvement_requests_r_status
+               CHECK (status IN (N''In Review'', N''In Progress'', N''Completed'', N''Declined''));');
+
+    -- Keep the displayed update time accurate when a maintainer changes status in SQL.
+    DECLARE @StatusTrigger NVARCHAR(260) = QUOTENAME(@TargetSchema) + N'.[tr_improvement_request_status_updated]';
+    EXEC (N'CREATE OR ALTER TRIGGER ' + @StatusTrigger + N'
+           ON ' + @Requests + N' AFTER UPDATE AS
+           BEGIN
+               SET NOCOUNT ON;
+               IF NOT UPDATE(status) RETURN;
+               UPDATE r SET updatedAt = SYSUTCDATETIME()
+               FROM ' + @Requests + N' r
+               JOIN inserted i ON i.improvementId = r.improvementId
+               JOIN deleted d ON d.improvementId = i.improvementId
+               WHERE i.status <> d.status;
+           END;');
 
     DECLARE @Audits NVARCHAR(260) = QUOTENAME(@TargetSchema) + N'.[audits_r]';
     DECLARE @AuditsId INT = OBJECT_ID(@Audits, N'U');
