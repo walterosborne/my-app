@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { errorToast } from './errorToast.js';
 import { API_BASE } from './assets/data/apiData';
-import { improvementTypes } from '../improvementOptions.js';
+import { improvementTypes, improvementStatuses } from '../improvementOptions.js';
 import './Entry.css';
 import './App.css';
 import './ImprovementRequest.css';
@@ -22,6 +22,8 @@ export default function ImprovementRequest() {
     const [reason, setReason] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [requests, setRequests] = useState([]);
+    const [canEditStatus, setCanEditStatus] = useState(false);
+    const [savingIds, setSavingIds] = useState([]);
     const [typeFilter, setTypeFilter] = useState('');
     const [requestorFilter, setRequestorFilter] = useState('');
     const [loading, setLoading] = useState(true);
@@ -39,6 +41,7 @@ export default function ImprovementRequest() {
                 if (!response.ok) throw new Error(data.error || 'Unable to load improvements.');
                 if (!controller.signal.aborted) {
                     setRequests(data.requests);
+                    setCanEditStatus(data.canEditStatus === true);
                 }
             } catch (error) {
                 if (!controller.signal.aborted) setLoadError(error.message);
@@ -78,6 +81,24 @@ export default function ImprovementRequest() {
             errorToast(error.message || 'Submission failed.');
         } finally {
             setIsSubmitting(false);
+        }
+    }
+
+    async function updateStatus(id, status) {
+        setSavingIds((ids) => [...ids, id]);
+        try {
+            const response = await fetch(`${API_BASE}/improvements/${id}/status`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ status })
+            });
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error || 'Unable to update status.');
+            setRequests((rows) => rows.map((row) => row.improvementId === id ? data.request : row));
+        } catch (error) {
+            errorToast(error.message || 'Unable to update status.');
+        } finally {
+            setSavingIds((ids) => ids.filter((savingId) => savingId !== id));
         }
     }
 
@@ -139,7 +160,14 @@ export default function ImprovementRequest() {
                                     ref={linkedId === row.improvementId ? linkedRow : undefined}>
                                     <header>
                                         <h3>#{row.improvementId} · {row.improvementType}</h3>
-                                        <span className="improvement-status">{row.status}</span>
+                                        {canEditStatus ? (
+                                            <select aria-label={`Status for request #${row.improvementId}`}
+                                                className="improvement-status" value={row.status}
+                                                disabled={savingIds.includes(row.improvementId)}
+                                                onChange={(event) => updateStatus(row.improvementId, event.target.value)}>
+                                                {improvementStatuses.map((status) => <option key={status}>{status}</option>)}
+                                            </select>
+                                        ) : <span className="improvement-status">{row.status}</span>}
                                     </header>
                                     <p className="improvement-description">{row.reason}</p>
                                     <dl>

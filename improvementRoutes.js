@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { improvementTypes } from './improvementOptions.js';
+import { improvementTypes, improvementStatuses } from './improvementOptions.js';
 
 const columns = 'improvementId, requestorMyId, requestorName, improvementType, reason, status, requestedAt, updatedAt';
 const output = columns.split(', ').map((column) => `inserted.${column}`).join(', ');
@@ -20,10 +20,34 @@ export function registerImprovementRoutes({ app, pool, getCurrentUserInfo, notif
             const user = await getCurrentUserInfo(req);
             if (!user?.myid) return res.status(403).json({ error: 'A roster account is required.' });
             const result = await pool.query(`SELECT ${columns} FROM improvement_requests_r ORDER BY requestedAt DESC, improvementId DESC`);
-            res.json({ requests: result.rows.map(mapRequest) });
+            res.json({ canEditStatus: Number(user.admin) === 1, requests: result.rows.map(mapRequest) });
         } catch (error) {
             console.error('Error listing improvement requests:', error);
             res.status(500).json({ error: 'Unable to load improvement requests.' });
+        }
+    });
+
+    app.patch('/api/improvements/:id/status', async (req, res) => {
+        try {
+            const user = await getCurrentUserInfo(req);
+            if (!user?.myid || Number(user.admin) !== 1) {
+                return res.status(403).json({ error: 'Admin access is required to change a status.' });
+            }
+            const id = Number(req.params.id);
+            const status = req.body?.status;
+            if (!Number.isSafeInteger(id) || id <= 0 || !improvementStatuses.includes(status)) {
+                return res.status(400).json({ error: 'Invalid improvement ID or status.' });
+            }
+            const result = await pool.query(
+                `UPDATE improvement_requests_r SET updatedAt = CASE WHEN status = $1 THEN updatedAt ELSE SYSUTCDATETIME() END,
+                    status = $1 OUTPUT ${output} WHERE improvementId = $2`,
+                [status, id]
+            );
+            if (!result.rows.length) return res.status(404).json({ error: 'Improvement request not found.' });
+            res.json({ request: mapRequest(result.rows[0]) });
+        } catch (error) {
+            console.error('Error updating improvement status:', error);
+            res.status(500).json({ error: 'Unable to update the improvement status.' });
         }
     });
 
