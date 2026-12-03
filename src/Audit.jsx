@@ -2216,7 +2216,7 @@ const Audit = () => {
                                         href={`/approve/${auditData.scheduleId}`}
                                         style={{ textDecoration: 'none', color: 'white' }}
                                     >
-                                        Approve Audit
+                                        Approve/Reject Audit
                                     </a>
                                 )}
                                 {canUndoSubmission && (
