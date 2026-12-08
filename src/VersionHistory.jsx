@@ -5,20 +5,25 @@ import './VersionHistory.css';
 const releases = [
   {
     version: '3.1.3',
-    date: 'November 2026',
+    date: 'December 2026',
     current: true,
     title: 'Auditor view access, improvement tracking, and repeat audits',
-    summary: 'Administrators can grant view-only audit access by organization. Users can submit improvements and follow their status, or start a new schedule from an existing audit.',
+    summary: 'Administrators can grant view-only audit access by organization in the admin menu. Users can submit improvements and follow their status, or start a new schedule from an existing audit.',
     sections: [{
-      title: 'Excel reports and standards',
+      title: 'Excel report improvement',
       items: [
-        'Filter Excel reports by stage and preview workbook columns on the Audit Reports cards.',
-        'Select Both in Standards Management to use a standard on Internal and External audits.'
+        'Filter Excel reports by stage and preview workbook columns on the Audit Reports cards.'
       ]
-    }, {
-      title: 'Schedule Entry',
+    },
+    {
+      title: 'Standard Editing',
+      items: ['Select Both in Standards Management to use a standard on Internal and External audits.']
+    },
+    {
+      title: 'Repeating Audits',
       items: ['Choose Repeat Audit to prefill a new schedule from an accessible audit. Review its dates and assignments before submitting.']
-    }, {
+    },
+    {
       title: 'Auditor management',
       items: [
         'Select any combination of divisions, business units, operating units, and programs in the View-only audit access panel.',
