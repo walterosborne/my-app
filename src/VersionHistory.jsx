@@ -311,9 +311,6 @@ const VersionHistory = () => {
         <header className="version-history-hero">
           <p className="version-history-eyebrow">Help</p>
           <h1>Version History</h1>
-          <p className="version-history-intro">
-            A user-focused look at the changes that meaningfully affect how you work in NGAT.
-          </p>
         </header>
 
         <div className="version-history-timeline">
