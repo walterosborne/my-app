@@ -10,6 +10,8 @@
 
 In development, November 2026. Run `sql/3.1.3-auditor-view-access.sql` before updating the app. The script defaults to `dev`. Production requires both `@TargetSchema = N'dbo'` and `@AllowDbo = 1`.
 
+- Schedule Entry supports saving consecutive edits without refreshing the page.
+- Audits by Stage includes Audit Type, PrOP, and Delay Causes categories. PrOPs are counted once per audit/document association before grouping by color.
 - Excel report pages support filtering by audit stage. The Audit Reports cards preview the first ten workbook columns.
 - Standards classified as **Both** are available for Internal and External audits.
 - **Repeat Audit** opens the Schedule Entry form with the selected audit’s scheduling information. Saving creates a new stage-1 audit and records the source in `audits_r.previousScheduleId`.

@@ -10,6 +10,14 @@ const releases = [
     title: 'Auditor view access, improvement tracking, and repeat audits',
     summary: 'Administrators can grant view-only audit access by organization in the admin menu. Users can submit improvements and follow their status, or start a new schedule from an existing audit.',
     sections: [{
+      title: 'Schedule Entry',
+      items: ['Edit and save multiple existing audits consecutively without refreshing the page.']
+    },
+    {
+      title: 'Metrics',
+      items: ['Group Audits by Stage using Audit Type, PrOP, or Delay Causes.']
+    },
+    {
       title: 'Excel report improvement',
       items: [
         'Filter Excel reports by stage and preview workbook columns on the Audit Reports cards.'

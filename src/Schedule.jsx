@@ -675,8 +675,11 @@ function Schedule({ selectedAuditId, allAudits = [], reloadAudits }) {
         if (result.emailWarning) {
           errorToast(result.emailWarning);
         }
-        setSubmitted(true);
-        setSubmittedScheduleId(result.scheduleId);
+        // Editing an existing schedule is not a terminal submission. Keep
+        // the edit controls available and let the grid select the next audit.
+        // New and repeated schedules retain their confirmation/Planning link.
+        setSubmitted(mode !== 'Edit');
+        setSubmittedScheduleId(mode === 'Edit' ? null : result.scheduleId);
 
         if (reloadAudits) await reloadAudits();
       } else {
@@ -1326,6 +1329,7 @@ function Schedule({ selectedAuditId, allAudits = [], reloadAudits }) {
                               <button
                                 type="button"
                                 onClick={handleReset}
+                                disabled={isSubmitting}
                                 className='button'
                                 style={{ backgroundColor: 'white', color: 'black', border: '1px solid black', width: '48%' }}
                               >

@@ -261,7 +261,8 @@ const REFERENCE_KEYS_BY_PROFILE = {
     audit: ALL_REFERENCE_KEYS,
     metrics: [
         'auditors', 'businessUnits', 'causes', 'divisions', 'operatingUnits',
-        'sectors', 'sites', 'programs', 'functions', 'standards', 'intExt', 'severities'
+        'sectors', 'sites', 'programs', 'functions', 'standards', 'intExt', 'severities',
+        'auditTypes', 'props'
     ],
     schedule: [
         'programs', 'divisions', 'sectors', 'sites', 'businessUnits',

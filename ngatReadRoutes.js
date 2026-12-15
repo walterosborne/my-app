@@ -9,6 +9,7 @@ const mapHomeLookaheadRow = (row) => ({
 
 const mapMetricsAuditRow = (row) => ({
     scheduleId: row.scheduleid,
+    auditTypeId: row.audittypeid,
     intExtId: row.intextid,
     functionId: parseNumberArray(row.functionid),
     stage: row.stage,
@@ -35,7 +36,12 @@ const mapMetricsFindingRow = (row) => ({
     section: row.section,
     subsection: row.subsection,
     findingType: row.findingtype,
-    severity: row.severity
+    severity: row.severity,
+    propIds: [...new Set(
+        [row.qma, row.sector, row.division, row.other]
+            .flatMap(parseNumberArray)
+            .filter((id) => Number.isSafeInteger(id) && id > 0)
+    )]
 });
 
 const mapEntryAuditRow = (row) => ({
@@ -286,6 +292,7 @@ export const registerNgatReadRoutes = ({ app, pool, getCurrentUserInfo }) => {
             const result = await pool.query(`
                 SELECT
                     scheduleid,
+                    audittypeid,
                     intextid,
                     functionid,
                     stage,
@@ -327,7 +334,11 @@ export const registerNgatReadRoutes = ({ app, pool, getCurrentUserInfo }) => {
                     q.section,
                     q.subsection,
                     f.findingtype,
-                    f.severity
+                    f.severity,
+                    f.qma,
+                    f.sector,
+                    f.division,
+                    f.other
                 FROM audit_questions_r AS q
                 INNER JOIN audit_findings_r AS f
                     ON f.questionid = q.questionid

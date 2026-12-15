@@ -1,3 +1,4 @@
+import { buildPrOPLabelsBySchedule } from './metricsPrOP.js';
 import { useExportTask } from './useExportTask.js';
 import React, { useEffect, useMemo, useState } from 'react';
 import Select from 'react-select';
@@ -25,6 +26,7 @@ import { customStyles, parseCalendarDate } from './Utilities.jsx';
 import {
   getAuditsAll,
   getAuditors,
+  getAuditTypes,
   getBusinessUnits,
   getCauses,
   getCurrentUser,
@@ -35,6 +37,7 @@ import {
   getIntExt,
   getOperatingUnits,
   getPrograms,
+  getProps,
   getSectors,
   getSeverities,
   getStandards,
@@ -62,6 +65,8 @@ const Metrics = () => {
   };
   const [audits, setAudits] = useState([]);
   const [auditorsList, setAuditorsList] = useState([]);
+  const [auditTypesList, setAuditTypesList] = useState([]);
+  const [propsList, setPropsList] = useState([]);
   const [businessUnitsList, setBusinessUnitsList] = useState([]);
   const [causesList, setCausesList] = useState([]);
   const [divisionsList, setDivisionsList] = useState([]);
@@ -183,7 +188,9 @@ const Metrics = () => {
           standardsData,
           nonconformancesData,
           intExtData,
-          severitiesData
+          severitiesData,
+          auditTypesData,
+          propsData
         ] = await Promise.all([
           getAuditsAll(true),
           getAuditors(),
@@ -198,10 +205,14 @@ const Metrics = () => {
           getStandards(),
           getNonconformances(),
           getIntExt(),
-          getSeverities()
+          getSeverities(),
+          getAuditTypes(),
+          getProps()
         ]);
         setAudits(auditsData);
         setAuditorsList(auditorsData);
+        setAuditTypesList(auditTypesData);
+        setPropsList(propsData);
         setBusinessUnitsList(businessUnitsData);
         setCausesList(causesData);
         setDivisionsList(divisionsData);
@@ -279,6 +290,13 @@ const Metrics = () => {
       { value: 'site', label: 'Site' }
     ].sort((a, b) => a.label.localeCompare(b.label));
   }, []);
+
+  const stageCategoryOptions = useMemo(() => [
+    ...colorByOptions,
+    { value: 'auditType', label: 'Audit Type' },
+    { value: 'prop', label: 'PrOP' },
+    { value: 'delayCause', label: 'Delay Causes' }
+  ].sort((a, b) => a.label.localeCompare(b.label)), [colorByOptions]);
 
   const intExtOptions = useMemo(() => {
     return intExtList
@@ -571,10 +589,25 @@ const Metrics = () => {
     return match ? match[nameKey] : `${value}`;
   };
 
+  const propLabelsBySchedule = useMemo(
+    () => buildPrOPLabelsBySchedule(nonconformances, propsList),
+    [nonconformances, propsList]
+  );
+
   const resolveAuditDimensionLabels = (audit, dimension) => {
     switch (dimension) {
       case 'stage':
         return [getStageLabel(audit)];
+      case 'auditType': {
+        const label = resolveDimensionEntityLabel(audit.auditTypeId, auditTypesList, 'auditTypeId', 'auditTypeName');
+        return label ? [label] : [];
+      }
+      case 'prop':
+        return propLabelsBySchedule.get(Number(audit.scheduleId)) || [];
+      case 'delayCause': {
+        const label = resolveDimensionEntityLabel(audit.delayCause ?? audit.delaycause, causesList, 'causeId', 'cause');
+        return label ? [label] : [];
+      }
       case 'businessUnit': {
         const ids = Array.isArray(audit.businessUnitIds) ? audit.businessUnitIds : [];
         return ids.map((id) => resolveDimensionEntityLabel(id, businessUnitsList, 'businessUnitId', 'businessUnitName')).filter(Boolean);
@@ -737,13 +770,13 @@ const Metrics = () => {
     filteredAudits.forEach((audit) => {
       const categoryLabels = resolveAuditDimensionLabels(audit, stageCategoryBy);
       const seriesLabels = resolveAuditDimensionLabels(audit, colorBy);
-      const normalizedCategoryLabels = categoryLabels.length > 0 ? categoryLabels : ['Unspecified'];
-      const normalizedSeriesLabels = seriesLabels.length > 0 ? seriesLabels : ['Unspecified'];
+      const normalizedCategoryLabels = categoryLabels.length > 0 ? [...new Set(categoryLabels)] : ['Unspecified'];
+      const normalizedSeriesLabels = seriesLabels.length > 0 ? [...new Set(seriesLabels)] : ['Unspecified'];
 
       if (stageCategoryBy === colorBy) {
         normalizedCategoryLabels.forEach((label) => {
           if (!categoryMap.has(label)) {
-            categoryMap.set(label, {});
+            categoryMap.set(label, Object.create(null));
           }
           const bucket = categoryMap.get(label);
           bucket[label] = (bucket[label] || 0) + 1;
@@ -753,7 +786,7 @@ const Metrics = () => {
 
       normalizedCategoryLabels.forEach((categoryLabel) => {
         if (!categoryMap.has(categoryLabel)) {
-          categoryMap.set(categoryLabel, {});
+          categoryMap.set(categoryLabel, Object.create(null));
         }
         const bucket = categoryMap.get(categoryLabel);
         normalizedSeriesLabels.forEach((seriesLabel) => {
@@ -801,10 +834,13 @@ const Metrics = () => {
     sectorsList,
     programsList,
     sitesList,
-    functionsList
+    functionsList,
+    auditTypesList,
+    causesList,
+    propLabelsBySchedule
   ]);
 
-  const stageCategoryOption = colorByOptions.find((option) => option.value === stageCategoryBy) || { label: 'Stage' };
+  const stageCategoryOption = stageCategoryOptions.find((option) => option.value === stageCategoryBy) || { label: 'Stage' };
 
   const delayChartData = useMemo(() => {
     const causeLookup = new Map(
@@ -1693,15 +1729,20 @@ const Metrics = () => {
                         <StageTotalsOverlay labels={stageChartData.labels} totals={stageChartData.totals} />
                       </BarChart>
                     </div>
+                    {stageCategoryBy === 'prop' && (
+                      <p className="metrics-card-total" style={{ margin: '0 12px 8px' }}>
+                        Audits can appear under multiple PrOPs or color groups; totals are not unique across groups.
+                      </p>
+                    )}
                     <div className="metrics-card-footer metrics-card-footer--paired">
                       <div className="metrics-control-group">
                         <label>Categories</label>
                         <Select
                           isClearable={false}
-                          options={colorByOptions}
+                          options={stageCategoryOptions}
                           styles={customStyles}
                           placeholder="Select"
-                          value={colorByOptions.find((option) => option.value === stageCategoryBy) || null}
+                          value={stageCategoryOptions.find((option) => option.value === stageCategoryBy) || null}
                           onChange={(option) => setStageCategoryBy(option?.value || 'stage')}
                         />
                       </div>
