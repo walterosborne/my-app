@@ -1,0 +1,46 @@
+# SDS schedule upload settings. Edit this file, then run all notebook cells.
+# File paths can be absolute or relative to the NGAT repository root.
+
+WORKBOOK = "2027 SDS Internal Audit Schedule Record.xlsx"
+SHEET = "Working 2027 IA Schedule"
+ENV_FILE = "ngat.env"  # Credentials stay in this file, not in the config.
+
+# 0 = preview only; 1 = insert. dbo inserts require both flags set to 1.
+TARGET_SCHEMA = "dev"
+ALLOW_DBO = 0
+WRITE_TO_SQL = 0
+
+# Required positive integer IDs in the selected NGAT schema.
+SECTOR_ID = None
+SDS_DIVISION_ID = None
+AS9100_STANDARD_ID = None
+
+# Match the Excel labels exactly (after whitespace normalization).
+# Replace the example comments with real IDs.
+SITE_IDS = {
+    # "Roy (RIC)": 123,
+}
+AUDIT_TYPE_IDS = {
+    # "Process": 123,
+}
+
+# Nonblank BU and Program labels need an ID or explicit None to omit.
+BU_IDS = {
+    # "Excel BU name": 123,
+}
+PROGRAM_IDS = {
+    "Division": None,
+    # "Excel program name": 123,
+}
+
+# Active auditors are automatically matched by name when no override is set.
+LEAD_AUDITOR_IDS = {
+    # "Excel auditor name": 123,
+}
+# Overrides by Audit ID take precedence; useful for blank/ambiguous names.
+LEAD_AUDITOR_BY_TITLE = {
+    # "Excel Audit ID": 123,
+}
+
+# Function mapping is not enabled in the notebook yet.
+# FUNCTION_IDS = {}
