@@ -5,7 +5,7 @@ WORKBOOK = "2027 SDS Internal Audit Schedule Record.xlsx"
 SHEET = "Working 2027 IA Schedule"
 ENV_FILE = "ngat.env"  # Credentials stay in this file, not in the config.
 
-# 0 = preview only; 1 = insert. dbo inserts require both flags set to 1.
+# 0 = export review workbook only; 1 = insert. dbo inserts require both flags set to 1.
 TARGET_SCHEMA = "dev"
 ALLOW_DBO = 0
 WRITE_TO_SQL = 0
@@ -24,6 +24,7 @@ AUDIT_TYPE_IDS = {
     # "Process": 123,
 }
 
+# BU and Program mappings also accept lists of IDs.
 # Nonblank BU and Program labels need an ID or explicit None to omit.
 BU_IDS = {
     # "Excel BU name": 123,
@@ -42,5 +43,7 @@ LEAD_AUDITOR_BY_TITLE = {
     # "Excel Audit ID": 123,
 }
 
-# Function mapping is not enabled in the notebook yet.
-# FUNCTION_IDS = {}
+# Excel Process Area -> NGAT function ID. Use a list for multiple functions.
+FUNCTION_IDS = {
+    # "Production Operations": 123,
+}
