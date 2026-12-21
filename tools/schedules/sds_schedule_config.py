@@ -11,6 +11,11 @@ TARGET_SCHEMA = "dev"
 ALLOW_DBO = 0
 WRITE_TO_SQL = 0
 
+# Audit Index keys to skip in the review workbook and SQL. Values are notes only.
+EXCLUDE_INDEX = {
+    # 12: "Cancelled",
+}
+
 # Required positive integer IDs in the selected NGAT schema.
 SECTOR_ID = None
 SDS_DIVISION_ID = None
