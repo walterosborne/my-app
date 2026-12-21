@@ -1,5 +1,6 @@
 # SDS schedule upload settings. Edit this file, then run all notebook cells.
-# File paths can be absolute or relative to the NGAT repository root.
+# Keep the workbook, ngat.env, config, and notebook in the same folder.
+# Relative file paths are resolved from the notebook's working folder.
 
 WORKBOOK = "2027 SDS Internal Audit Schedule Record.xlsx"
 SHEET = "Working 2027 IA Schedule"
