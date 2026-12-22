@@ -78,6 +78,10 @@ const getYearFromDateValue = (value) => {
 };
 
 async function fetchData(endpoint, skipCache = false) {
+    // Each workflow step has its own list. Assignments and stages can change
+    // while another step is open, so never reuse an earlier entry response.
+    const isEntryList = endpoint.startsWith('entry-audits?');
+    if (isEntryList) skipCache = true;
     if (cache[endpoint] && !skipCache) {
         return cache[endpoint];
     }
@@ -87,12 +91,12 @@ async function fetchData(endpoint, skipCache = false) {
 
     const request = (async () => {
         try {
-            const response = await fetch(buildApiUrl(endpoint));
+            const response = await fetch(buildApiUrl(endpoint), isEntryList ? { cache: 'no-store' } : undefined);
             if (!response.ok) {
                 throw new Error(`HTTP error! status: ${response.status}`);
             }
             const data = await response.json();
-            cache[endpoint] = data;
+            if (!isEntryList) cache[endpoint] = data;
             return data;
         } catch (error) {
             console.error(`Error fetching ${endpoint}:`, error);
