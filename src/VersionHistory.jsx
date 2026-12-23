@@ -33,20 +33,30 @@ const releases = [
     },
     {
       title: 'Repeating Audits',
-      items: ['Choose Repeat Audit to prefill a new schedule from an accessible audit. Review its dates and assignments before submitting.']
+      items: [
+        'Choose Repeat Audit to prefill a new schedule from an accessible audit. Review its dates and assignments before submitting.',
+        'Audits that match your view-only access appear in Audit Entry and Individual Audit Reports. You still need CUI approval to repeat a CUI audit.'
+      ]
     },
     {
       title: 'Auditor management',
       items: [
         'Record an optional CUI certification date for each auditor. The CUI Approved checkbox still controls CUI approval.',
-        'Select any combination of divisions, business units, operating units, and programs in the View-only audit access panel.',
-        'Matching audits appear in Audit Entry and Individual Audit Reports. CUI approval is still required for CUI audits.'
+        'Select any combination of divisions, business units, operating units, and programs in the View-only audit access panel.'
       ]
     }, {
       title: 'Improvement requests',
       items: [
         'View submitted improvements alongside the submission form and filter by request type or requestor.',
-        'Open a request from its notification email. New requests start In Review. Ticket colors show their current status.'
+        'Open a request from its notification email.'
+      ]
+    },
+    {
+      title: 'Bug Fixes, Improvements and Miscellaneous',
+      items: [
+        'Audit lists refresh when you open each Audit Entry step so you can see changes to assignments and audit stages without reloading the page.',
+        'The Approve Audit button on the Individual Audit Report is now labeled Approve/Reject Audit.',
+        'Added manual bulk uploads for the program list and the SDS and WS audit schedules.'
       ]
     }]
   },
