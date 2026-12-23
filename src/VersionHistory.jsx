@@ -10,6 +10,10 @@ const releases = [
     title: 'Auditor view access, improvement tracking, and repeat audits',
     summary: 'Administrators can grant view-only audit access by organization in the admin menu. Users can submit improvements and follow their status, or start a new schedule from an existing audit.',
     sections: [{
+      title: 'Conduct Audit',
+      items: ['Select an audit to download all objective evidence attached to saved responses in one ZIP file, including files uploaded by other auditors.']
+    },
+    {
       title: 'Schedule Entry',
       items: ['Edit and save multiple existing audits consecutively without refreshing the page.']
     },
@@ -34,6 +38,7 @@ const releases = [
     {
       title: 'Auditor management',
       items: [
+        'Record an optional CUI certification date for each auditor. The CUI Approved checkbox still controls CUI approval.',
         'Select any combination of divisions, business units, operating units, and programs in the View-only audit access panel.',
         'Matching audits appear in Audit Entry and Individual Audit Reports. CUI approval is still required for CUI audits.'
       ]

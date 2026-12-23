@@ -30,6 +30,8 @@ const AuditorsSection = ({
     lastName,
     divisionId,
     cuiApproved,
+    cuiCertificationDate,
+    onCuiCertificationDateChange,
     sortedDivisions,
     programOptions,
     selectedProgramIds,
@@ -246,6 +248,18 @@ const AuditorsSection = ({
                                     />
                                     Auditor is approved for CUI audits
                                 </label>
+                            </div>
+                            <div className="admin-grid-item">
+                                <label className="admin-label" htmlFor="cui-certification-date">
+                                    CUI Certification Date (optional)
+                                </label>
+                                <input
+                                    id="cui-certification-date"
+                                    type="date"
+                                    className="admin-input"
+                                    value={cuiCertificationDate}
+                                    onChange={onCuiCertificationDateChange}
+                                />
                             </div>
                         </div>
                         <fieldset className="admin-view-access">

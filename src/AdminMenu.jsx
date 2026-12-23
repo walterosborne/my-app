@@ -74,6 +74,7 @@ const AdminMenu = () => {
     const [lastName, setLastName] = React.useState('');
     const [divisionId, setDivisionId] = React.useState('');
     const [cuiApproved, setCuiApproved] = React.useState(false);
+    const [cuiCertificationDate, setCuiCertificationDate] = React.useState('');
     const [viewAccess, setViewAccess] = React.useState(EMPTY_VIEW_ACCESS);
     const [auditorProgramIds, setAuditorProgramIds] = React.useState([]);
     const [submissionMessage, setSubmissionMessage] = React.useState('');
@@ -223,6 +224,7 @@ const AdminMenu = () => {
             myId: row.myId ?? row.myid,
             divisionId: row.divisionId ?? row.divisionid,
             cuiApproved: Number(row.cuiApproved ?? row.cuiapproved ?? 0) === 1 ? 1 : 0,
+            cuiCertificationDate: row.cuiCertificationDate ?? row.cuicertificationdate ?? '',
             viewAccess: row.viewAccess ?? EMPTY_VIEW_ACCESS,
             programIds: Array.isArray(row.programIds ?? row.programids) ? (row.programIds ?? row.programids).map(Number) : [],
             active: normalizeActiveValue(row.active)
@@ -426,6 +428,7 @@ const AdminMenu = () => {
             setLastName('');
             setDivisionId('');
             setCuiApproved(false);
+            setCuiCertificationDate('');
             setAuditorProgramIds([]);
             setViewAccess(EMPTY_VIEW_ACCESS);
             setManualEntry(false);
@@ -795,6 +798,7 @@ const AdminMenu = () => {
             setLastName(parsed.lastName || '');
             setDivisionId(editingAuditor.divisionId ?? '');
             setCuiApproved(Number(editingAuditor.cuiApproved) === 1);
+            setCuiCertificationDate(editingAuditor.cuiCertificationDate ?? '');
             setMyIdInput(editingAuditor.myId ?? editingAuditor.myid ?? '');
             setViewAccess(editingAuditor.viewAccess);
             setAuditorProgramIds(editingAuditor.programIds ?? []);
@@ -806,6 +810,7 @@ const AdminMenu = () => {
             setLastName('');
             setDivisionId('');
             setCuiApproved(false);
+            setCuiCertificationDate('');
             return;
         }
         const [last, first] = (rosterMatch.rosterName || '').split(',').map((part) => part?.trim() || '');
@@ -813,6 +818,7 @@ const AdminMenu = () => {
         setLastName(last || '');
         setDivisionId(auditorMatch?.divisionId ?? '');
         setCuiApproved(Boolean(Number(auditorMatch?.cuiApproved ?? 0)));
+        setCuiCertificationDate(auditorMatch?.cuiCertificationDate ?? '');
     }, [manualEntry, rosterMatch, auditorMatch, editingAuditor, rosterList, parseAuditorName]);
 
     React.useEffect(() => {
@@ -1104,6 +1110,7 @@ const AdminMenu = () => {
             myId: myIdInput.trim(),
             divisionId: Number(divisionId),
             cuiApproved: cuiApproved ? 1 : 0,
+            cuiCertificationDate: cuiCertificationDate || null,
             viewAccess,
             programIds: auditorProgramIds.map(Number),
             active: editingAuditor?.active ?? 1
@@ -1140,6 +1147,7 @@ const AdminMenu = () => {
             setFirstName('');
             setLastName('');
             setDivisionId('');
+            setCuiCertificationDate('');
             setAuditorProgramIds([]);
             setViewAccess(EMPTY_VIEW_ACCESS);
             setManualEntry(false);
@@ -1164,6 +1172,7 @@ const AdminMenu = () => {
         manualEntry,
         myIdInput,
         cuiApproved,
+        cuiCertificationDate,
         auditorProgramIds,
         viewAccess,
         reloadAuditorsAndPrograms,
@@ -1184,6 +1193,7 @@ const AdminMenu = () => {
                 myId: myIdInput.trim(),
                 divisionId: Number(divisionId),
                 cuiApproved: cuiApproved ? 1 : 0,
+                cuiCertificationDate: cuiCertificationDate || null,
                 viewAccess,
                 programIds: auditorProgramIds.map(Number),
                 active: newActive
@@ -1213,7 +1223,7 @@ const AdminMenu = () => {
         } finally {
             setSubmitting(false);
         }
-    }, [editingAuditor, firstName, lastName, myIdInput, divisionId, cuiApproved, auditorProgramIds, viewAccess, normalizeAuditorRow, reloadAuditorsAndPrograms]);
+    }, [editingAuditor, firstName, lastName, myIdInput, divisionId, cuiApproved, cuiCertificationDate, auditorProgramIds, viewAccess, normalizeAuditorRow, reloadAuditorsAndPrograms]);
 
     const handleAuditTypeSubmit = React.useCallback(async () => {
         const errors = {};
@@ -2785,6 +2795,8 @@ const AdminMenu = () => {
                         lastName={lastName}
                         divisionId={divisionId}
                         cuiApproved={cuiApproved}
+                        cuiCertificationDate={cuiCertificationDate}
+                        onCuiCertificationDateChange={(event) => setCuiCertificationDate(event.target.value)}
                         sortedDivisions={sortedDivisions}
                         programOptions={auditorProgramOptions}
                         selectedProgramIds={auditorProgramIds}
@@ -2823,6 +2835,7 @@ const AdminMenu = () => {
                             setLastName('');
                             setDivisionId('');
                             setCuiApproved(false);
+                            setCuiCertificationDate('');
                             setAuditorProgramIds([]);
                             setViewAccess(EMPTY_VIEW_ACCESS);
                             setManualEntry(false);

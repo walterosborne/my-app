@@ -4800,6 +4800,7 @@ app.get('/api/auditors', async (req, res) => {
             divisionId: row.divisionid,
             programIds: normalizeNumberArray(row.programids),
             viewAccess: readOrgViewAccess(row),
+            cuiCertificationDate: row.cuicertificationdate?.toISOString().slice(0, 10) ?? null,
             cuiApproved: Number(row.cuiapproved) === 1 ? 1 : 0,
             active: row.active
         }));
@@ -4853,8 +4854,18 @@ const prepareOrgViewAccess = async (client, viewAccess) => {
     return values;
 };
 
+const isCertificationDate = (value) => {
+    if (typeof value !== 'string' || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value) || value.startsWith('0000')) return false;
+    const date = new Date(value);
+    return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+};
+
 app.post('/api/auditors', requireAuditorAdmin, async (req, res) => {
     const { auditorName, firstName, lastName, myId, divisionId, programIds = [], cuiApproved = 0, active = 1 } = req.body;
+    const certificationDate = req.body.cuiCertificationDate === '' ? null : req.body.cuiCertificationDate ?? null;
+    if (certificationDate !== null && !isCertificationDate(certificationDate)) {
+        return res.status(400).json({ success: false, error: 'Enter a valid CUI certification date.' });
+    }
     const parsed = parseAuditorName(auditorName);
     const resolvedFirstName = (firstName ?? parsed.firstName ?? '').trim();
     const resolvedLastName = (lastName ?? parsed.lastName ?? '').trim();
@@ -4874,11 +4885,11 @@ app.post('/api/auditors', requireAuditorAdmin, async (req, res) => {
         const insert = await client.query(
             `INSERT INTO auditors_r (
                 fname, lname, myId, divisionId, cuiapproved, active,
-                viewDivisionIds, viewBusinessUnitIds, viewOperatingUnitIds
-             ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+                viewDivisionIds, viewBusinessUnitIds, viewOperatingUnitIds, cuiCertificationDate
+             ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
              RETURNING auditorId, fname, lname, myId, divisionId, cuiapproved, active,
-                       viewDivisionIds, viewBusinessUnitIds, viewOperatingUnitIds`,
-            [resolvedFirstName, resolvedLastName, myId, divisionId, Number(cuiApproved) === 1 ? 1 : 0, active, ...viewValues]
+                       viewDivisionIds, viewBusinessUnitIds, viewOperatingUnitIds, cuiCertificationDate`,
+            [resolvedFirstName, resolvedLastName, myId, divisionId, Number(cuiApproved) === 1 ? 1 : 0, active, ...viewValues, certificationDate]
         );
         const saved = insert.rows[0];
         for (const programId of normalizedProgramIds) {
@@ -4897,6 +4908,7 @@ app.post('/api/auditors', requireAuditorAdmin, async (req, res) => {
             divisionId: saved.divisionid,
             programIds: normalizedProgramIds,
             viewAccess: readOrgViewAccess(saved),
+            cuiCertificationDate: saved.cuicertificationdate?.toISOString().slice(0, 10) ?? null,
             cuiApproved: Number(saved.cuiapproved) === 1 ? 1 : 0,
             active: saved.active
         });
@@ -4913,6 +4925,10 @@ app.post('/api/auditors', requireAuditorAdmin, async (req, res) => {
 app.put('/api/auditors/:auditorId', requireAuditorAdmin, async (req, res) => {
     const { auditorId } = req.params;
     const { auditorName, firstName, lastName, myId, divisionId, programIds = [], cuiApproved = 0, active = 1 } = req.body;
+    const certificationDate = req.body.cuiCertificationDate === '' ? null : req.body.cuiCertificationDate ?? null;
+    if (certificationDate !== null && !isCertificationDate(certificationDate)) {
+        return res.status(400).json({ success: false, error: 'Enter a valid CUI certification date.' });
+    }
     const parsed = parseAuditorName(auditorName);
     const resolvedFirstName = (firstName ?? parsed.firstName ?? '').trim();
     const resolvedLastName = (lastName ?? parsed.lastName ?? '').trim();
@@ -4936,11 +4952,12 @@ app.put('/api/auditors/:auditorId', requireAuditorAdmin, async (req, res) => {
             `UPDATE auditors_r SET fname = $1, lname = $2, myId = $3, divisionId = $4,
                  cuiapproved = $5, active = $6, viewDivisionIds = COALESCE($8, viewDivisionIds),
                  viewBusinessUnitIds = COALESCE($9, viewBusinessUnitIds),
-                 viewOperatingUnitIds = COALESCE($10, viewOperatingUnitIds)
+                 viewOperatingUnitIds = COALESCE($10, viewOperatingUnitIds),
+                 cuiCertificationDate = CASE WHEN $12 = 1 THEN CONVERT(date, $11, 23) ELSE cuiCertificationDate END
              WHERE auditorId = $7
              RETURNING auditorId, fname, lname, myId, divisionId, cuiapproved, active,
-                       viewDivisionIds, viewBusinessUnitIds, viewOperatingUnitIds`,
-            [resolvedFirstName, resolvedLastName, myId, divisionId, Number(cuiApproved) === 1 ? 1 : 0, active, auditorId, ...viewValues]
+                       viewDivisionIds, viewBusinessUnitIds, viewOperatingUnitIds, cuiCertificationDate`,
+            [resolvedFirstName, resolvedLastName, myId, divisionId, Number(cuiApproved) === 1 ? 1 : 0, active, auditorId, ...viewValues, certificationDate, req.body.cuiCertificationDate === undefined ? 0 : 1]
         );
         if (update.rowCount === 0) {
             await rollbackTransaction(client);
@@ -4964,6 +4981,7 @@ app.put('/api/auditors/:auditorId', requireAuditorAdmin, async (req, res) => {
             divisionId: saved.divisionid,
             programIds: normalizedProgramIds,
             viewAccess: readOrgViewAccess(saved),
+            cuiCertificationDate: saved.cuicertificationdate?.toISOString().slice(0, 10) ?? null,
             cuiApproved: Number(saved.cuiapproved) === 1 ? 1 : 0,
             active: saved.active
         });

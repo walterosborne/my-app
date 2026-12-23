@@ -4,7 +4,7 @@ import { React, useEffect, useMemo, useState, useRef, useCallback } from 'react'
 import { useForm, Controller, useWatch } from 'react-hook-form'
 import Select from "react-select"
 import AsyncSelect from 'react-select/async'
-import { Box } from '@mui/material';
+import { Box, Button } from '@mui/material';
 import { DataGrid } from '@mui/x-data-grid';
 import { micromark } from 'micromark';
 import { toast } from 'react-toastify';
@@ -249,6 +249,7 @@ function Results({ selectedAuditId, allAudits = [], reloadAudits }) {
   const [deletedPEQs, setDeletedPEQs] = useState(new Set());
   const [selectedAudit, setSelectedAudit] = useState(null);
   const isViewOnly = Boolean(selectedAudit?.scheduleId && selectedAudit?.canEdit === false);
+  const [downloadingAuditId, setDownloadingAuditId] = useState(null);
   const [accessBlock, setAccessBlock] = useState(null);
   const [standardAdditional, setStandardAdditional] = useState({});
   const [deletedStandardQuestions, setDeletedStandardQuestions] = useState({});
@@ -1732,6 +1733,38 @@ function Results({ selectedAuditId, allAudits = [], reloadAudits }) {
     });
   }
 
+  async function downloadAuditEvidence() {
+    const auditId = selectedAudit?.scheduleId;
+    if (!auditId || accessBlock || downloadingAuditId) return;
+    setDownloadingAuditId(auditId);
+    try {
+      const response = await fetch(buildApiUrl(`audits/${auditId}/objective-evidence.zip`));
+      if (!response.ok) {
+        const details = await response.json().catch(() => null);
+        if (details?.error === 'No objective evidence files found.') {
+          toast.info(`Audit ${auditId} has no saved objective evidence files.`);
+          return;
+        }
+        throw new Error(details?.error || 'Unable to download objective evidence.');
+      }
+      if (!response.headers.get('content-type')?.includes('application/zip')) {
+        throw new Error('Unable to download objective evidence. Refresh the page and try again.');
+      }
+      const link = document.createElement('a');
+      const url = URL.createObjectURL(await response.blob());
+      link.href = url;
+      link.download = `audit-${auditId}-objective-evidence.zip`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (error) {
+      errorToast(error.message || 'Unable to download objective evidence.');
+    } finally {
+      setDownloadingAuditId(null);
+    }
+  }
+
   function handleObjectiveEvidenceDownload() {
     toast.info('Now downloading...', {
       progressStyle: { backgroundColor: '#2196f3' },
@@ -1892,6 +1925,21 @@ function Results({ selectedAuditId, allAudits = [], reloadAudits }) {
               />
 
             </Box>
+            {selectedAudit?.scheduleId && !accessBlock && (
+              <Button
+                type="button"
+                variant="contained"
+                size="large"
+                fullWidth
+                sx={{ mt: 2, py: 1.5, fontSize: '1.1rem', fontWeight: 700, textTransform: 'none' }}
+                disabled={downloadingAuditId !== null}
+                onClick={downloadAuditEvidence}
+              >
+                {downloadingAuditId
+                  ? `Downloading evidence for audit ${downloadingAuditId}…`
+                  : `Download All Objective Evidence for Audit ${selectedAudit.scheduleId} (ZIP)`}
+              </Button>
+            )}
             <div className='section'>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
                 <div
@@ -1921,7 +1969,7 @@ function Results({ selectedAuditId, allAudits = [], reloadAudits }) {
               </div>
               {!objectiveEvidenceCollapsed && (
                 <>
-                  <p className="admin-editing-label">Your files can be used in any of your audits, and an audit's files can be downloaded by all associated auditors on the audit's report page.</p>
+                  <p className="admin-editing-label">You can reuse your files across audits. The audit download includes files attached to saved responses by all auditors.</p>
                   <div className="admin-edit-table-wrapper" style={{ width: '100%' }}>
                     <div className="admin-edit-table-scroll">
                       <table className="admin-edit-table objective-evidence-table" style={{ width: '100%', tableLayout: 'fixed', textAlign: 'left' }}>

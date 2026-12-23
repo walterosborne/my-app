@@ -19,6 +19,8 @@ IF OBJECT_ID(@Auditors, N'U') IS NULL
 
 BEGIN TRY
     BEGIN TRANSACTION;
+    IF COL_LENGTH(@Auditors, 'cuiCertificationDate') IS NULL
+        EXEC (N'ALTER TABLE ' + @Auditors + N' ADD cuiCertificationDate DATE NULL;');
     IF COL_LENGTH(@Auditors, 'viewDivisionIds') IS NULL
         EXEC (N'ALTER TABLE ' + @Auditors + N' ADD viewDivisionIds NVARCHAR(MAX) NULL CHECK (ISJSON(viewDivisionIds) = 1 AND LEFT(viewDivisionIds, 1) = N''['');');
     IF COL_LENGTH(@Auditors, 'viewBusinessUnitIds') IS NULL

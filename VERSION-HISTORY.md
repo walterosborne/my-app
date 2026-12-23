@@ -10,6 +10,8 @@
 
 In development, November 2026. Run `sql/3.1.3-auditor-view-access.sql` before updating the app. The script defaults to `dev`. Production requires both `@TargetSchema = N'dbo'` and `@AllowDbo = 1`.
 
+- Auditor Admin supports an optional CUI certification date independent of CUI approval. Rerun the 3.1.3 script if already applied to add the nullable date column to auditors_r.
+- Conduct Audit offers a ZIP download for the selected audit using the Individual Audit Report endpoint. It checks audit access and CUI approval and includes saved evidence from all uploaders.
 - Schedule Entry supports saving consecutive edits without refreshing the page.
 - Audits by Stage includes Audit Type, PrOP, and Delay Causes categories. PrOPs are counted once per audit/document association before grouping by color.
 - Excel report pages support filtering by audit stage. The Audit Reports cards preview the first ten workbook columns.
