@@ -15,7 +15,10 @@ SECTOR_ID = None
 DIVISION_ID = None
 BU_ID = None
 AUDIT_TYPE_ID = None
-INT_EXT_ID = None
+INT_EXT_ID = None  # Internal
+EXTERNAL_INT_EXT_ID = None  # External
+EXTERNAL_CUSTOMER_ID = None  # Default for external rows only
+CUSTOMER_BY_INDEX = {}  # Audit Index -> customer ID, overrides the default
 LEAD_AUDITOR_ID = None
 FUNCTION_ID = None
 DEFAULT_STANDARD_ID = None
@@ -28,3 +31,4 @@ STANDARD_IDS = {}
 # Keys are 1-based Audit Index numbers from Original. Values are optional reasons.
 # Excluding an audit leaves all later index numbers unchanged.
 EXCLUDE_INDEX = {}
+EXCLUDE_AUDIT_TYPES = []  # Exact column B labels, ignoring punctuation, spaces and case
