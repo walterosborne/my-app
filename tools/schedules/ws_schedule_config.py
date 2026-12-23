@@ -19,7 +19,9 @@ INT_EXT_ID = None  # Internal
 EXTERNAL_INT_EXT_ID = None  # External
 EXTERNAL_CUSTOMER_ID = None  # Default for external rows only
 CUSTOMER_BY_INDEX = {}  # Audit Index -> customer ID, overrides the default
-LEAD_AUDITOR_ID = None
+# One full name -> active auditor ID for both H (lead) and I (additional).
+# Use the name alone without the trailing availability note.
+AUDITOR_IDS = {}
 FUNCTION_ID = None
 DEFAULT_STANDARD_ID = None
 
