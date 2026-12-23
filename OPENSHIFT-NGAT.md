@@ -1,9 +1,23 @@
-# NGAT OpenShift migration — two deployments
+# NGAT OpenShift runtime and migration notes
+
+**3.1.3 maintainer guidance · December 2026**
+
+See [engineering handoff](NGAT-HANDOFF.md), [database transitions](DATABASE-ARCHITECTURE.md#upgrade-sequence) and [local development](README.md#local-development). The older cutover notes below describe specific migration stages. Confirm names, callback registration, namespace and deployment state in the target environment. Do not replay those steps as a routine application update.
+
+## Web console verification
+
+1. Select the intended project. Check the BuildConfig source revision and latest successful build. Compare the image it produced with the ImageStream tag, Deployment trigger and actual running pod image ID. A build and a rollout are separate events.
+2. In Workloads, inspect Deployment replicas, recent events, environment references, pod readiness and logs. Check both the identity proxy and application. Preserve rollback history. A working proxy probe does not validate an authenticated callback.
+3. In Networking, trace the intended public Route to the authentication Service, then the configured internal application Service to ready pods. Check selectors and target ports. Preserve the authentication boundary. The app container serves the API and compiled React application.
+4. Check the runtime mode and schema using the startup log and `/api/environment`. `NGAT_ENV` controls schema selection. The project name and Git branch cannot establish the active schema. Confirm both SQL connections and the migration revision independently.
+5. Visit a normal authenticated page and an approved deep link. Check identity, current role and one relevant list. Use sanitized errors for diagnostics. When mail is involved verify the allowed recipient and transport before a test.
+6. For rollback planning record the previous image, configuration and compatible schema. A workload rollback cannot restore modified database records. Use the normal operational approval path for changes.
+
+## Original migration context
 
 The source branch changes hosting from IIS/Kerberos to React/Express
 in one app container plus a separate OAuth2 Proxy Deployment, like the
-standalone QMI proxy pattern. All existing audit API routes, React screens,
-CSS and SQL-backed workflows are retained; no tables are recreated.
+standalone QMI proxy pattern. Application packaging and database transitions are separate operations.
 
 ## Runtime secrets — exact names and keys
 

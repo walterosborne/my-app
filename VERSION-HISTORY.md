@@ -8,7 +8,9 @@
 
 ## NGAT 3.1.3 — Auditor view access, improvement tracking, and repeat audits
 
-In development, November 2026. Run `sql/3.1.3-auditor-view-access.sql` before updating the app. The script defaults to `dev`. Production requires both `@TargetSchema = N'dbo'` and `@AllowDbo = 1`.
+**Development window · November–December 2026.** See [engineering handoff](NGAT-HANDOFF.md) and [database transitions](DATABASE-ARCHITECTURE.md#upgrade-sequence). Deployment and migration status must be verified separately.
+
+Run `sql/3.1.3-auditor-view-access.sql` before updating the app. The script defaults to `dev`. Production requires both `@TargetSchema = N'dbo'` and `@AllowDbo = 1`.
 
 - Auditor Admin supports an optional CUI certification date independent of CUI approval. Rerun the 3.1.3 script if already applied to add the nullable date column to auditors_r.
 - Conduct Audit offers a ZIP download for the selected audit using the Individual Audit Report endpoint. It checks audit access and CUI approval and includes saved evidence from all uploaders.
@@ -19,14 +21,20 @@ In development, November 2026. Run `sql/3.1.3-auditor-view-access.sql` before up
 - **Repeat Audit** opens the Schedule Entry form with the selected audit’s scheduling information. Saving creates a new stage-1 audit and records the source in `audits_r.previousScheduleId`.
 - Administrators can grant an auditor view access to any combination of divisions, business units, operating units, and programs under **Admin Menu → Auditors**.
 - An organizational grant matches the corresponding field on the audit. Existing auditors start with empty organizational selections. CUI audits still require CUI approval.
-- **View/Submit Improvements** tracks new submissions by requestor MyID, type, status, and timestamps. Roster users can filter the list by type and requestor. Tickets start In Review and display a read-only, color-coded status. Submission emails link directly to the saved request.
+- **View/Submit Improvements** tracks new submissions by requestor MyID, type, status, and timestamps. Roster users can filter the list by type and requestor. Tickets start In Review. Administrators can update status. Other users see a read-only status. The requestor and submission key protect retries from duplicate inserts. The update trigger maintains status timestamps. A notification failure can leave a valid saved request.
+- Entry lists bypass cached and in-flight reads when a workflow step opens. This addresses stale assignments and stages without disabling general reference caching.
+- The Individual Audit Report action now reads **Approve/Reject Audit**. Rejection opens the email workflow.
+- Repeat Audit supports eligible historical sources. It creates a new schedule without carrying over findings or approvals. Automatic recurrence remains separate.
+- The Excel stage filter covers All Reports and the 30/60/90 reporting component. Report cards use equal heights. The current version-history entry flows in independent columns on wide screens.
+- [Program, SDS and WS imports](tools/IMPORTS.md) support manual workbook processing. SDS scope can prefill Planning at stage 1. WS supports external classification and customer overrides. The schedule notebooks provide a review mode. The program upload cell can write directly.
+- The Audits by Stage PrOP category tracks distinct document associations within each audit. It does not establish coverage of every document in the catalogue.
 
 ---
 
 ## 🛠️ NGAT 3.1.2 — Internal/External Audit Scheduling and Report Reliability
 
 **Development work:** November 2026  
-**Database migration:** `sql/archive/3.1.2-customer-selection.sql` (defaults to `dev`; `dbo` requires both an explicit target and override bit)
+**Database migration:** `sql/3.1.2-customer-selection.sql` (defaults to `dev`; `dbo` requires both an explicit target and override bit)
 **Status:** Code prepared on the development branch; run the database script and deploy separately.
 
 ### Schedule Entry and customer management
@@ -936,4 +944,4 @@ When adding the next version:
 **Maintainer note:** This file is intentionally written for developers and technical maintainers, not end users. It should describe what the application can do at a release level, and how the repo’s current implementation is organized.  
 
 ## NGAT 1.0
-Flask 1.0 was a dogshit combination of flask and streamlits. It did not work.
+The original prototype combined Flask and Streamlit. The React and Express workflow became the maintained application in 2.0.
